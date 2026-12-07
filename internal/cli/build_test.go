@@ -2,9 +2,11 @@ package cli
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -59,6 +61,103 @@ func TestCLIFlow(t *testing.T) {
 	}
 	if out, err := execute("--version"); err != nil || !strings.Contains(out, version) {
 		t.Fatalf("version: %q, %v", out, err)
+	}
+}
+
+const testMCPSchema = `"$schema":"https://agent-plugins.org/schemas/1.0.0/mcp.schema.json"`
+
+func TestBuildMCP(t *testing.T) {
+	repo := t.TempDir()
+	put(t, filepath.Join(repo, "hello", "SKILL.md"), "---\nname: hello\ndescription: Hello\n---\n")
+	const source = `{` + testMCPSchema + `,"mcpServers":{
+		"local":{"type":"stdio","command":"./skills/hello/server","args":["${PLUGIN_ROOT}/cfg"],"env":{"CACHE":"${PLUGIN_DATA}/cache"}},
+		"remote":{"type":"streamable-http","url":"https://example.com/mcp","headers":{"X-Example":"test"}},
+		"legacy":{"type":"sse","url":"https://example.com/sse"}
+	}}`
+	input := filepath.Join(repo, "mcp.json")
+	put(t, input, source)
+	out := t.TempDir()
+	args := []string{"build", repo, "-p", "all", "-o", out}
+	if _, err := execute(args...); err != nil {
+		t.Fatal(err)
+	}
+	portable := filepath.Join(out, "agent-plugin", "mcp.json")
+	native := filepath.Join(out, "claude-code", ".mcp.json")
+	if b, err := os.ReadFile(portable); err != nil || string(b) != source {
+		t.Fatalf("portable MCP: %s, %v", b, err)
+	}
+	b, err := os.ReadFile(native)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got any
+	if err := json.Unmarshal(b, &got); err != nil {
+		t.Fatal(err)
+	}
+	const want = `{"mcpServers":{
+		"local":{"type":"stdio","command":"${CLAUDE_PLUGIN_ROOT}/skills/hello/server","args":["${CLAUDE_PLUGIN_ROOT}/cfg"],"env":{"CACHE":"${CLAUDE_PLUGIN_DATA}/cache"}},
+		"remote":{"type":"http","url":"https://example.com/mcp","headers":{"X-Example":"test"}},
+		"legacy":{"type":"sse","url":"https://example.com/sse"}
+	}}`
+	var expected any
+	if err := json.Unmarshal([]byte(want), &expected); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got, expected) {
+		t.Fatalf("Claude MCP: %s, want %s", b, want)
+	}
+	for _, p := range []string{"mcp.json", ".mcp.json"} {
+		if _, err := os.Stat(filepath.Join(out, "pi", p)); !os.IsNotExist(err) {
+			t.Fatalf("Pi should not get %s: %v", p, err)
+		}
+	}
+
+	if err := os.Remove(input); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := execute(append(args, "--force")...); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{portable, native} {
+		if _, err := os.Stat(p); !os.IsNotExist(err) {
+			t.Fatalf("stale MCP configuration %s: %v", p, err)
+		}
+	}
+}
+
+func TestBuildMCPOnly(t *testing.T) {
+	repo, out := t.TempDir(), t.TempDir()
+	put(t, filepath.Join(repo, "mcp.json"), `{`+testMCPSchema+`,"mcpServers":{"local":{"type":"stdio","command":"server"}}}`)
+	if _, err := execute("build", repo, "--name", "example", "-p", "agent-plugin,claude-code", "-o", out); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestBuildRejectsBadMCPBeforeReplacingOutput(t *testing.T) {
+	for _, tc := range []struct{ name, source, want string }{
+		{"malformed", `{`, "unexpected end of JSON"},
+		{"missing schema", `{"mcpServers":{}}`, "$schema must be"},
+		{"escaping command", `{` + testMCPSchema + `,"mcpServers":{"local":{"type":"stdio","command":"./../server"}}}`, "command must be a bare executable name"},
+		{"missing servers", `{` + testMCPSchema + `}`, "mcpServers must be an object"},
+		{"missing URL", `{` + testMCPSchema + `,"mcpServers":{"docs":{"type":"streamable-http"}}}`, `MCP server "docs": remote servers require`},
+		{"unsupported cwd", `{` + testMCPSchema + `,"mcpServers":{"local":{"type":"stdio","command":"server","cwd":"./skills"}}}`, `MCP server "local": Claude Code does not support cwd`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo, out := t.TempDir(), t.TempDir()
+			put(t, filepath.Join(repo, "mcp.json"), tc.source)
+			put(t, filepath.Join(repo, "hello", "SKILL.md"), "---\nname: hello\ndescription: Hello\n---\n")
+			sentinel := filepath.Join(out, "agent-plugin", "existing.txt")
+			put(t, sentinel, "keep me")
+			if _, err := execute("build", repo, "-p", "agent-plugin,claude-code", "-o", out, "--force"); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("expected %q, got %v", tc.want, err)
+			}
+			if b, err := os.ReadFile(sentinel); err != nil || string(b) != "keep me" {
+				t.Fatalf("previous output lost: %q, %v", b, err)
+			}
+			if _, err := execute("build", repo, "-p", "pi", "-o", out); err != nil {
+				t.Fatalf("Pi should ignore mcp.json: %v", err)
+			}
+		})
 	}
 }
 

@@ -32,6 +32,9 @@ func newValidateCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if len(skills) == 0 {
+				return noSkillsError(repo)
+			}
 			for _, s := range skills {
 				if _, err := fmt.Fprintf(cmd.OutOrStdout(), "✓ %s (%s)\n", s.Name, relPath(s.Dir)); err != nil {
 					return err

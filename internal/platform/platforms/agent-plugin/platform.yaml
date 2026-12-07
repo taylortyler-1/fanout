@@ -1,3 +1,4 @@
 name: agent-plugin
-description: Agent plugin with a plugin manifest
+description: Portable Agent Plugin for Codex and other compatible clients
 skillsDir: skills
+mcpFormat: agent-plugin

@@ -35,7 +35,7 @@ func newBuildCmd() *cobra.Command {
 		Short: "Build plugins from a skills repo",
 		Long: `Build discovers every SKILL.md under the skills repo (default: current
 directory), validates each skill, and writes one plugin per platform to
-<out>/<platform>.
+<out>/<platform>. Supported platforms also package an optional root mcp.json.
 
 Use "all" as a platform to build every builtin platform, and
 --platform-dir to build from a custom platform template directory.`,
@@ -98,6 +98,11 @@ func runBuild(cmd *cobra.Command, repo string, o buildOptions) error {
 		return err
 	}
 
+	mcpFiles, allowNoSkills, err := prepareMCP(repo, platforms)
+	if err != nil {
+		return err
+	}
+
 	outDir, err := filepath.Abs(o.outDir)
 	if err != nil {
 		return err
@@ -105,6 +110,9 @@ func runBuild(cmd *cobra.Command, repo string, o buildOptions) error {
 	allSkills, err := loadSkills(cmd, repo, append(cfg.ExcludeDirs(repo), outDir)...)
 	if err != nil {
 		return err
+	}
+	if len(allSkills) == 0 && !allowNoSkills {
+		return noSkillsError(repo)
 	}
 	skills, err := selectSkills(allSkills, orDefault(o.skills, cfg.Skills))
 	if err != nil {
@@ -121,7 +129,7 @@ func runBuild(cmd *cobra.Command, repo string, o buildOptions) error {
 	}
 	for _, p := range platforms {
 		dst := filepath.Join(outDir, p.Name)
-		if err := buildPlatform(p, meta, skills, dst); err != nil {
+		if err := buildPlatform(p, meta, skills, mcpFiles[p.Name], dst); err != nil {
 			return err
 		}
 		if _, err := fmt.Fprintf(cmd.OutOrStdout(), "built %s %s@%s with %d skill(s) -> %s\n",
@@ -130,6 +138,31 @@ func runBuild(cmd *cobra.Command, repo string, o buildOptions) error {
 		}
 	}
 	return printTryCommands(cmd, platforms, outDir)
+}
+
+// Prepare every conversion before publishing any platform's output.
+func prepareMCP(repo string, platforms []*platform.Platform) (map[string]plugin.MCPFile, bool, error) {
+	if !slices.ContainsFunc(platforms, func(p *platform.Platform) bool { return p.MCPFormat != "" }) {
+		return nil, false, nil
+	}
+	mcp, err := plugin.LoadMCP(repo)
+	if err != nil || mcp == nil {
+		return nil, false, err
+	}
+	files := make(map[string]plugin.MCPFile, len(platforms))
+	allowNoSkills := mcp.HasServers()
+	for _, p := range platforms {
+		if p.MCPFormat == "" {
+			allowNoSkills = false
+			continue
+		}
+		file, err := mcp.FileFor(p.MCPFormat)
+		if err != nil {
+			return nil, false, fmt.Errorf("%s: %w", p.Name, err)
+		}
+		files[p.Name] = file
+	}
+	return files, allowNoSkills, nil
 }
 
 // tryCommands load a builtin platform's output for one session.
@@ -291,7 +324,7 @@ func checkOutput(dst, repo string, skills []*skill.Skill, force bool) error {
 
 // Render and copy completely before replacing an existing plugin. A template
 // or copy failure leaves the previous output intact. Publication is per platform.
-func buildPlatform(p *platform.Platform, meta plugin.Metadata, skills []*skill.Skill, dst string) error {
+func buildPlatform(p *platform.Platform, meta plugin.Metadata, skills []*skill.Skill, mcp plugin.MCPFile, dst string) error {
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 		return err
 	}
@@ -302,6 +335,9 @@ func buildPlatform(p *platform.Platform, meta plugin.Metadata, skills []*skill.S
 	defer func() { _ = os.RemoveAll(stage) }()
 	if err := plugin.Build(p, meta, skills, stage); err != nil {
 		return err
+	}
+	if err := mcp.Write(stage); err != nil {
+		return fmt.Errorf("%s: write MCP configuration: %w", p.Name, err)
 	}
 	if err := os.Chmod(stage, 0o755); err != nil {
 		return err

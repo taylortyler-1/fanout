@@ -37,8 +37,9 @@ func loadSkills(cmd *cobra.Command, repo string, skip ...string) ([]*skill.Skill
 	if failed > 0 {
 		return nil, fmt.Errorf("%d skill(s) failed validation", failed)
 	}
-	if len(skills) == 0 {
-		return nil, fmt.Errorf("no skills found under %s (looking for %s files)\nRun \"fanout init\" to create a starter skills repo", relPath(repo), skill.FileName)
-	}
 	return skills, nil
+}
+
+func noSkillsError(repo string) error {
+	return fmt.Errorf("no skills found under %s (looking for %s files)\nRun \"fanout init\" to create a starter skills repo", relPath(repo), skill.FileName)
 }

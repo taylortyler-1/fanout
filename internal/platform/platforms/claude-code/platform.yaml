@@ -1,3 +1,4 @@
 name: claude-code
 description: Claude Code plugin with a single-plugin marketplace manifest
 skillsDir: skills
+mcpFormat: claude-code
