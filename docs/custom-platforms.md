@@ -19,7 +19,11 @@ skillsDir: skills
 ```
 
 The name must be kebab-case. `skillsDir` is a relative path inside the generated
-plugin and defaults to `skills`.
+plugin and defaults to `skills`. To package a collection's root `mcp.json`, set
+`mcpFormat: agent-plugin` for portable output or `mcpFormat: claude-code`
+for native `.mcp.json` output. Leave the field unset for skills-only output.
+When opting in, don't provide a scaffold file or template at the generated
+MCP configuration path.
 
 Build with:
 

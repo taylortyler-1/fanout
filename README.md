@@ -4,9 +4,10 @@
 
 # fanout
 
-Build Claude Code plugins and Pi packages from the same collection of
-[Agent Skills](https://agentskills.io). Write your skills once; fanout validates
-them, copies their files, and adds the manifests each client needs.
+Build Codex and Claude Code plugins and Pi packages from the same collection of
+[Agent Skills](https://agentskills.io). Fanout validates your skills, copies their
+files, and adds the manifests each client needs. Codex and Claude Code builds can
+also bundle MCP servers.
 
 ```sh
 brew install taylortyler-1/tap/fanout
@@ -124,7 +125,7 @@ Output is written relative to your current directory:
 
 ```text
 dist/
-  agent-plugin/       # portable plugin.json (https://agent-plugins.org)
+  agent-plugin/       # portable plugin for Codex and other compatible clients
   claude-code/        # plugin + single-plugin marketplace + default fan icon
   pi/                 # package.json + explicit Pi skills manifest
 ```
@@ -133,7 +134,46 @@ Your skill files are copied unchanged into each output's `skills/` directory.
 Without `-p all`, fanout uses the platforms in `fanout.yaml`, or `claude-code`
 if none are configured.
 
+## Bundle MCP servers
+
+Add an optional `mcp.json` at the collection root in [Agent Plugins 1.0.0
+format](https://agent-plugins.org/specification#72-mcp-servers):
+
+```json
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+  "mcpServers": {
+    "docs": { "type": "streamable-http", "url": "https://example.com/mcp" }
+  }
+}
+```
+
+```sh
+fanout build ./my-skills -p agent-plugin,claude-code
+```
+
+- **Codex (`agent-plugin`)** gets the source `mcp.json` unchanged.
+- **Claude Code** gets a root `.mcp.json`. Fanout maps `streamable-http` to
+  `http`, keeps `sse` and `stdio`, and translates `${PLUGIN_ROOT}` and
+  `${PLUGIN_DATA}` in stdio arguments and environment values to Claude's
+  equivalents. A `./` command path is anchored to the installed plugin root.
+  Claude does not support an explicit stdio `cwd`; remove it or build only
+  `agent-plugin`. Client-specific extensions are not translated.
+- **Pi** does not package `mcp.json`.
+
+An MCP-only collection needs at least one server and must select only targets
+that support MCP. `fanout validate` still checks skills; `fanout build` checks
+MCP configuration for the selected targets. Fanout never starts or connects to
+these servers. Don't put credentials in the packaged file.
+
 ## Use your skills
+
+### Codex
+
+Build with `-p agent-plugin` and point a Codex marketplace entry at the
+resulting `dist/agent-plugin` directory. See the
+[Codex plugin packaging guide](https://developers.openai.com/codex/plugins/build)
+for local setup.
 
 ### Claude Code
 
