@@ -33,6 +33,7 @@ type MCPFormat string
 const (
 	MCPAgentPlugin MCPFormat = "agent-plugin"
 	MCPClaudeCode  MCPFormat = "claude-code"
+	MCPPi          MCPFormat = "pi"
 )
 
 // Platform describes how to package skills and MCP servers for one agent platform.
@@ -70,7 +71,7 @@ func Load(fsys fs.FS) (*Platform, error) {
 		return nil, fmt.Errorf("%s: skillsDir %q must be a relative path inside the plugin", descriptorFile, p.SkillsDir)
 	}
 	switch p.MCPFormat {
-	case "", MCPAgentPlugin, MCPClaudeCode:
+	case "", MCPAgentPlugin, MCPClaudeCode, MCPPi:
 	default:
 		return nil, fmt.Errorf("%s: unknown mcpFormat %q", descriptorFile, p.MCPFormat)
 	}

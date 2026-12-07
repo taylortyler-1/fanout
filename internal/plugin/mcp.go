@@ -105,28 +105,32 @@ func (m *MCP) HasServers() bool {
 	return m != nil && len(m.servers) > 0
 }
 
-// MCPFile is the generated configuration for a platform, or the zero value
-// when there is nothing to write.
-type MCPFile struct {
+// MCPFiles holds the configuration and any loader required by a platform.
+// A nil slice means no MCP artifacts should be written.
+type MCPFiles []mcpFile
+
+type mcpFile struct {
 	name string
 	data []byte
 }
 
-func (m *MCP) FileFor(format platform.MCPFormat) (MCPFile, error) {
+func (m *MCP) FilesFor(format platform.MCPFormat) (MCPFiles, error) {
 	if m == nil || format == "" {
-		return MCPFile{}, nil
+		return nil, nil
 	}
 	switch format {
 	case platform.MCPAgentPlugin:
-		return MCPFile{name: MCPFileName, data: m.source}, nil
+		return MCPFiles{{name: MCPFileName, data: m.source}}, nil
 	case platform.MCPClaudeCode:
-		return m.claudeFile()
+		return m.claudeFiles()
+	case platform.MCPPi:
+		return m.piFiles()
 	default:
-		return MCPFile{}, fmt.Errorf("unknown MCP format %q", format)
+		return nil, fmt.Errorf("unknown MCP format %q", format)
 	}
 }
 
-func (m *MCP) claudeFile() (MCPFile, error) {
+func (m *MCP) claudeFiles() (MCPFiles, error) {
 	replace := strings.NewReplacer("${PLUGIN_ROOT}", "${CLAUDE_PLUGIN_ROOT}", "${PLUGIN_DATA}", "${CLAUDE_PLUGIN_DATA}").Replace
 	servers := make(map[string]mcpServer, len(m.servers))
 	for _, name := range slices.Sorted(maps.Keys(m.servers)) {
@@ -136,7 +140,7 @@ func (m *MCP) claudeFile() (MCPFile, error) {
 			s.Type = "http"
 		case "stdio":
 			if s.Cwd != "" {
-				return MCPFile{}, fmt.Errorf("%s: MCP server %q: Claude Code does not support cwd", MCPFileName, name)
+				return nil, fmt.Errorf("%s: MCP server %q: Claude Code does not support cwd", MCPFileName, name)
 			}
 			if strings.HasPrefix(s.Command, "./") {
 				s.Command = "${CLAUDE_PLUGIN_ROOT}/" + strings.TrimPrefix(s.Command, "./")
@@ -156,19 +160,21 @@ func (m *MCP) claudeFile() (MCPFile, error) {
 		Servers map[string]mcpServer `json:"mcpServers"`
 	}{Servers: servers}, "", "  ")
 	if err != nil {
-		return MCPFile{}, err
+		return nil, err
 	}
-	return MCPFile{name: ".mcp.json", data: append(b, '\n')}, nil
+	return MCPFiles{{name: ".mcp.json", data: append(b, '\n')}}, nil
 }
 
-func (m MCPFile) Write(dir string) error {
-	if m.name == "" {
-		return nil
+func (files MCPFiles) write(dir string) error {
+	for _, file := range files {
+		f, err := os.OpenFile(filepath.Join(dir, file.name), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+		if err != nil {
+			return err
+		}
+		_, err = f.Write(file.data)
+		if err := errors.Join(err, f.Close()); err != nil {
+			return fmt.Errorf("%s: %w", file.name, err)
+		}
 	}
-	f, err := os.OpenFile(filepath.Join(dir, m.name), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
-	if err != nil {
-		return err
-	}
-	_, err = f.Write(m.data)
-	return errors.Join(err, f.Close())
+	return nil
 }

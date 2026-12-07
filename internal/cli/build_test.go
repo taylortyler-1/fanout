@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -71,8 +72,7 @@ func TestBuildMCP(t *testing.T) {
 	put(t, filepath.Join(repo, "hello", "SKILL.md"), "---\nname: hello\ndescription: Hello\n---\n")
 	const source = `{` + testMCPSchema + `,"mcpServers":{
 		"local":{"type":"stdio","command":"./skills/hello/server","args":["${PLUGIN_ROOT}/cfg"],"env":{"CACHE":"${PLUGIN_DATA}/cache"}},
-		"remote":{"type":"streamable-http","url":"https://example.com/mcp","headers":{"X-Example":"test"}},
-		"legacy":{"type":"sse","url":"https://example.com/sse"}
+		"remote":{"type":"streamable-http","url":"https://example.com/mcp","headers":{"X-Example":"test"}}
 	}}`
 	input := filepath.Join(repo, "mcp.json")
 	put(t, input, source)
@@ -96,8 +96,7 @@ func TestBuildMCP(t *testing.T) {
 	}
 	const want = `{"mcpServers":{
 		"local":{"type":"stdio","command":"${CLAUDE_PLUGIN_ROOT}/skills/hello/server","args":["${CLAUDE_PLUGIN_ROOT}/cfg"],"env":{"CACHE":"${CLAUDE_PLUGIN_DATA}/cache"}},
-		"remote":{"type":"http","url":"https://example.com/mcp","headers":{"X-Example":"test"}},
-		"legacy":{"type":"sse","url":"https://example.com/sse"}
+		"remote":{"type":"http","url":"https://example.com/mcp","headers":{"X-Example":"test"}}
 	}}`
 	var expected any
 	if err := json.Unmarshal([]byte(want), &expected); err != nil {
@@ -106,11 +105,15 @@ func TestBuildMCP(t *testing.T) {
 	if !reflect.DeepEqual(got, expected) {
 		t.Fatalf("Claude MCP: %s, want %s", b, want)
 	}
-	for _, p := range []string{"mcp.json", ".mcp.json"} {
-		if _, err := os.Stat(filepath.Join(out, "pi", p)); !os.IsNotExist(err) {
-			t.Fatalf("Pi should not get %s: %v", p, err)
-		}
+	piConfig := filepath.Join(out, "pi", "mcp.json")
+	piExtension := filepath.Join(out, "pi", "mcp.ts")
+	if b, err := os.ReadFile(piConfig); err != nil || string(b) != source {
+		t.Fatalf("Pi MCP: %s, %v", b, err)
 	}
+	if _, err := os.Stat(piExtension); err != nil {
+		t.Fatal(err)
+	}
+	checkPiMCPManifest(t, out, true)
 
 	if err := os.Remove(input); err != nil {
 		t.Fatal(err)
@@ -118,17 +121,40 @@ func TestBuildMCP(t *testing.T) {
 	if _, err := execute(append(args, "--force")...); err != nil {
 		t.Fatal(err)
 	}
-	for _, p := range []string{portable, native} {
+	for _, p := range []string{portable, native, piConfig, piExtension} {
 		if _, err := os.Stat(p); !os.IsNotExist(err) {
 			t.Fatalf("stale MCP configuration %s: %v", p, err)
 		}
+	}
+	checkPiMCPManifest(t, out, false)
+}
+
+func checkPiMCPManifest(t *testing.T, out string, wantMCP bool) {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(out, "pi", "package.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var manifest struct {
+		Files []string `json:"files"`
+		Pi    struct {
+			Extensions []string `json:"extensions"`
+		} `json:"pi"`
+	}
+	if err := json.Unmarshal(b, &manifest); err != nil {
+		t.Fatal(err)
+	}
+	if slices.Contains(manifest.Files, "mcp.json") != wantMCP ||
+		slices.Contains(manifest.Files, "mcp.ts") != wantMCP ||
+		slices.Contains(manifest.Pi.Extensions, "./mcp.ts") != wantMCP {
+		t.Fatalf("Pi MCP in manifest: want %t, got %s", wantMCP, b)
 	}
 }
 
 func TestBuildMCPOnly(t *testing.T) {
 	repo, out := t.TempDir(), t.TempDir()
 	put(t, filepath.Join(repo, "mcp.json"), `{`+testMCPSchema+`,"mcpServers":{"local":{"type":"stdio","command":"server"}}}`)
-	if _, err := execute("build", repo, "--name", "example", "-p", "agent-plugin,claude-code", "-o", out); err != nil {
+	if _, err := execute("build", repo, "--name", "example", "-p", "all", "-o", out); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -154,8 +180,29 @@ func TestBuildRejectsBadMCPBeforeReplacingOutput(t *testing.T) {
 			if b, err := os.ReadFile(sentinel); err != nil || string(b) != "keep me" {
 				t.Fatalf("previous output lost: %q, %v", b, err)
 			}
-			if _, err := execute("build", repo, "-p", "pi", "-o", out); err != nil {
-				t.Fatalf("Pi should ignore mcp.json: %v", err)
+		})
+	}
+}
+
+func TestBuildPiMCPTransportAndPaths(t *testing.T) {
+	for _, tc := range []struct{ name, servers, want string }{
+		{"cwd", `"local":{"type":"stdio","command":"server","cwd":"${PLUGIN_DATA}/cache"}`, ""},
+		{"sse", `"legacy":{"type":"sse","url":"https://example.com/sse"}`, `MCP server "legacy": Pi does not support legacy SSE`},
+		{"name", `"not.valid":{"type":"stdio","command":"server"}`, "Pi names must contain only"},
+		{"collision", `"my-tools":{"type":"stdio","command":"server"},"my_tools":{"type":"stdio","command":"server"}`, "name collides"},
+		{"escaping cwd", `"local":{"type":"stdio","command":"server","cwd":"${PLUGIN_DATA}/../other"}`, "cwd must stay inside"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo, out := t.TempDir(), t.TempDir()
+			put(t, filepath.Join(repo, "mcp.json"), `{`+testMCPSchema+`,"mcpServers":{`+tc.servers+`}}`)
+			_, err := execute("build", repo, "--name", "example", "-p", "pi", "-o", out)
+			if tc.want == "" {
+				if err != nil {
+					t.Fatal(err)
+				}
+				checkPiMCPManifest(t, out, true)
+			} else if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("expected %q, got %v", tc.want, err)
 			}
 		})
 	}

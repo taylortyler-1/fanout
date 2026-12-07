@@ -141,7 +141,7 @@ func runBuild(cmd *cobra.Command, repo string, o buildOptions) error {
 }
 
 // Prepare every conversion before publishing any platform's output.
-func prepareMCP(repo string, platforms []*platform.Platform) (map[string]plugin.MCPFile, bool, error) {
+func prepareMCP(repo string, platforms []*platform.Platform) (map[string]plugin.MCPFiles, bool, error) {
 	if !slices.ContainsFunc(platforms, func(p *platform.Platform) bool { return p.MCPFormat != "" }) {
 		return nil, false, nil
 	}
@@ -149,18 +149,18 @@ func prepareMCP(repo string, platforms []*platform.Platform) (map[string]plugin.
 	if err != nil || mcp == nil {
 		return nil, false, err
 	}
-	files := make(map[string]plugin.MCPFile, len(platforms))
+	files := make(map[string]plugin.MCPFiles, len(platforms))
 	allowNoSkills := mcp.HasServers()
 	for _, p := range platforms {
 		if p.MCPFormat == "" {
 			allowNoSkills = false
 			continue
 		}
-		file, err := mcp.FileFor(p.MCPFormat)
+		assets, err := mcp.FilesFor(p.MCPFormat)
 		if err != nil {
 			return nil, false, fmt.Errorf("%s: %w", p.Name, err)
 		}
-		files[p.Name] = file
+		files[p.Name] = assets
 	}
 	return files, allowNoSkills, nil
 }
@@ -324,7 +324,7 @@ func checkOutput(dst, repo string, skills []*skill.Skill, force bool) error {
 
 // Render and copy completely before replacing an existing plugin. A template
 // or copy failure leaves the previous output intact. Publication is per platform.
-func buildPlatform(p *platform.Platform, meta plugin.Metadata, skills []*skill.Skill, mcp plugin.MCPFile, dst string) error {
+func buildPlatform(p *platform.Platform, meta plugin.Metadata, skills []*skill.Skill, mcp plugin.MCPFiles, dst string) error {
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 		return err
 	}
@@ -333,11 +333,8 @@ func buildPlatform(p *platform.Platform, meta plugin.Metadata, skills []*skill.S
 		return err
 	}
 	defer func() { _ = os.RemoveAll(stage) }()
-	if err := plugin.Build(p, meta, skills, stage); err != nil {
+	if err := plugin.BuildWithMCP(p, meta, skills, mcp, stage); err != nil {
 		return err
-	}
-	if err := mcp.Write(stage); err != nil {
-		return fmt.Errorf("%s: write MCP configuration: %w", p.Name, err)
 	}
 	if err := os.Chmod(stage, 0o755); err != nil {
 		return err

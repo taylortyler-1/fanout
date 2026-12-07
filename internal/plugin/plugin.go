@@ -60,6 +60,7 @@ type Data struct {
 	Platform  *platform.Platform
 	Skills    []*skill.Skill
 	SkillsDir string
+	HasMCP    bool
 }
 
 var funcs = template.FuncMap{
@@ -72,10 +73,15 @@ var funcs = template.FuncMap{
 
 // Build writes the plugin for p into outDir, which must not exist or be empty.
 func Build(p *platform.Platform, meta Metadata, skills []*skill.Skill, outDir string) error {
+	return BuildWithMCP(p, meta, skills, nil, outDir)
+}
+
+// BuildWithMCP writes the scaffold, skills, and prepared MCP assets.
+func BuildWithMCP(p *platform.Platform, meta Metadata, skills []*skill.Skill, mcp MCPFiles, outDir string) error {
 	if err := meta.Validate(); err != nil {
 		return err
 	}
-	data := Data{Plugin: meta, Platform: p, Skills: skills, SkillsDir: p.SkillsDir}
+	data := Data{Plugin: meta, Platform: p, Skills: skills, SkillsDir: p.SkillsDir, HasMCP: len(mcp) > 0}
 	if err := os.MkdirAll(outDir, 0o755); err != nil {
 		return err
 	}
@@ -108,6 +114,9 @@ func Build(p *platform.Platform, meta Metadata, skills []*skill.Skill, outDir st
 		if err := copyDir(s.Dir, dst); err != nil {
 			return fmt.Errorf("copy skill %s: %w", s.Name, err)
 		}
+	}
+	if err := mcp.write(outDir); err != nil {
+		return fmt.Errorf("%s: write MCP assets: %w", p.Name, err)
 	}
 	return nil
 }
