@@ -26,13 +26,23 @@ const (
 
 var nameRE = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 
-// Platform describes how to package skills for one agent platform.
+// MCPFormat selects the plugin's MCP configuration format. The zero value
+// means the platform does not package MCP servers.
+type MCPFormat string
+
+const (
+	MCPAgentPlugin MCPFormat = "agent-plugin"
+	MCPClaudeCode  MCPFormat = "claude-code"
+)
+
+// Platform describes how to package skills and MCP servers for one agent platform.
 type Platform struct {
 	Name        string `yaml:"name"`
 	Description string `yaml:"description"`
 	// SkillsDir is where skill directories are copied, relative to the
 	// plugin root.
-	SkillsDir string `yaml:"skillsDir"`
+	SkillsDir string    `yaml:"skillsDir"`
+	MCPFormat MCPFormat `yaml:"mcpFormat"`
 
 	// Files is the scaffold tree rendered into the plugin root.
 	Files fs.FS `yaml:"-"`
@@ -58,6 +68,11 @@ func Load(fsys fs.FS) (*Platform, error) {
 	}
 	if !fs.ValidPath(p.SkillsDir) || strings.Contains(p.SkillsDir, `\`) || strings.Contains(p.SkillsDir, ":") {
 		return nil, fmt.Errorf("%s: skillsDir %q must be a relative path inside the plugin", descriptorFile, p.SkillsDir)
+	}
+	switch p.MCPFormat {
+	case "", MCPAgentPlugin, MCPClaudeCode:
+	default:
+		return nil, fmt.Errorf("%s: unknown mcpFormat %q", descriptorFile, p.MCPFormat)
 	}
 	files, err := fs.Sub(fsys, filesDir)
 	if err != nil {
