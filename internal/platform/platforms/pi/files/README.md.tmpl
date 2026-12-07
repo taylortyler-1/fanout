@@ -25,6 +25,14 @@ You can also publish this directory to npm and install it with
 `pi install npm:{{ .Plugin.Name }}`, or commit it as a standalone Git repository
 and install with `pi install git:github.com/owner/repo`. Publishing to npm
 requires a valid npm package name and semantic version.
+{{- if .HasMCP }}
+
+## MCP servers
+
+This package requires a Pi version with native MCP extension registration.
+Use `/mcp` inside Pi to inspect the servers bundled in `mcp.json`. They are
+registered for the session, not added to your user or project configuration.
+{{- end }}
 
 ## Skills
 {{ range .Skills }}

@@ -5,9 +5,8 @@
 # fanout
 
 Build Codex and Claude Code plugins and Pi packages from the same collection of
-[Agent Skills](https://agentskills.io). Fanout validates your skills, copies their
-files, and adds the manifests each client needs. Codex and Claude Code builds can
-also bundle MCP servers.
+[Agent Skills](https://agentskills.io) and MCP servers. Fanout validates your
+skills, copies their files, and adds the manifests each client needs.
 
 ```sh
 brew install taylortyler-1/tap/fanout
@@ -149,7 +148,7 @@ format](https://agent-plugins.org/specification#72-mcp-servers):
 ```
 
 ```sh
-fanout build ./my-skills -p agent-plugin,claude-code
+fanout build ./my-skills -p all
 ```
 
 - **Codex (`agent-plugin`)** gets the source `mcp.json` unchanged.
@@ -159,7 +158,13 @@ fanout build ./my-skills -p agent-plugin,claude-code
   equivalents. A `./` command path is anchored to the installed plugin root.
   Claude does not support an explicit stdio `cwd`; remove it or build only
   `agent-plugin`. Client-specific extensions are not translated.
-- **Pi** does not package `mcp.json`.
+- **Pi** bundles `mcp.json` and an extension that registers its stdio and
+  Streamable HTTP servers for the current session. It requires a Pi version
+  with native MCP extension registration (tested with Pi 1.8.0). Relative
+  stdio commands and the default working directory resolve to the package
+  root. `${PLUGIN_DATA}` is stored under the Pi agent directory at
+  `fanout/plugin-data/<package-name>`. Pi does not support legacy `sse`;
+  switch to a Streamable HTTP endpoint or leave `pi` out of that build.
 
 An MCP-only collection needs at least one server and must select only targets
 that support MCP. `fanout validate` still checks skills; `fanout build` checks
@@ -223,7 +228,9 @@ pi install "$(pwd)/dist/pi"
 Local Pi packages are loaded in place, not copied: keep the output directory
 after installation. Restart Pi or run `/reload`, then use `/skill:explain-code`.
 The generated package can also be published to npm or a standalone Git repository;
-its README includes distribution instructions.
+its README includes distribution instructions. For packages with MCP servers,
+use `/mcp` inside a Pi session. `pi mcp list` only sees user and project config,
+not servers registered by package extensions.
 
 ## Configure your build
 
