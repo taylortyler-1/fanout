@@ -182,6 +182,9 @@ func TestBuildFlexibleMCP(t *testing.T) {
 		"inferred-remote":{"url":"https://example.com/mcp"},
 		"http-remote":{"type":"http","url":"https://example.com/http","headers":{"X-Test":"1"}}
 	}}`)
+	if got, err := execute("validate", repo); err != nil || !strings.Contains(got, "3 MCP server(s)") {
+		t.Fatalf("validate flexible MCP: %q, %v", got, err)
+	}
 	if _, err := execute("build", repo, "--name", "example", "-p", "all", "-o", out); err != nil {
 		t.Fatal(err)
 	}
@@ -228,6 +231,53 @@ func TestBuildRejectsBadMCPBeforeReplacingOutput(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestValidateMCP(t *testing.T) {
+	t.Run("mcp only repo", func(t *testing.T) {
+		repo := t.TempDir()
+		put(t, filepath.Join(repo, "mcp.json"), `{"mcpServers":{"docs":{"url":"https://example.com/mcp"}}}`)
+		got, err := execute("validate", repo)
+		if err != nil || !strings.Contains(got, "1 MCP server(s)") {
+			t.Fatalf("validate MCP-only: %q, %v", got, err)
+		}
+	})
+
+	t.Run("empty mcpServers without skills fails", func(t *testing.T) {
+		repo := t.TempDir()
+		put(t, filepath.Join(repo, "mcp.json"), `{"mcpServers":{}}`)
+		if _, err := execute("validate", repo); err == nil || !strings.Contains(err.Error(), "at least one server") {
+			t.Fatalf("expected empty mcpServers error, got %v", err)
+		}
+	})
+
+	t.Run("portable cwd succeeds without platform filter and fails for claude-code", func(t *testing.T) {
+		repo := t.TempDir()
+		put(t, filepath.Join(repo, "mcp.json"), `{"mcpServers":{"local":{"command":"server","cwd":"./sub"}}}`)
+		if _, err := execute("validate", repo); err != nil {
+			t.Fatalf("portable validate failed: %v", err)
+		}
+		if _, err := execute("validate", repo, "-p", "claude-code"); err == nil || !strings.Contains(err.Error(), "Claude Code does not support cwd") {
+			t.Fatalf("expected Claude Code cwd error, got %v", err)
+		}
+		put(t, filepath.Join(repo, "fanout.yaml"), "platforms: [claude-code]\n")
+		if _, err := execute("validate", repo); err == nil || !strings.Contains(err.Error(), "Claude Code does not support cwd") {
+			t.Fatalf("expected configured platform cwd error, got %v", err)
+		}
+		if _, err := execute("validate", repo, "-p", "pi"); err != nil {
+			t.Fatalf("explicit platform override failed: %v", err)
+		}
+	})
+
+	t.Run("reports both skill and mcp errors", func(t *testing.T) {
+		repo := t.TempDir()
+		put(t, filepath.Join(repo, "bad-skill", "SKILL.md"), "---\nname: wrong-name\ndescription: Bad\n---\n")
+		put(t, filepath.Join(repo, "mcp.json"), `{"mcpServers":{"bad":{"url":"not-a-url"}}}`)
+		got, err := execute("validate", repo)
+		if err == nil || !strings.Contains(got, "bad-skill") || !strings.Contains(got, "mcp.json") {
+			t.Fatalf("expected both errors reported, got %q, %v", got, err)
+		}
+	})
 }
 
 func TestBuildPiMCPTransportAndPaths(t *testing.T) {
