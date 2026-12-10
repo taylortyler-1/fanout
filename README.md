@@ -4,9 +4,10 @@
 
 # fanout
 
-Build Codex and Claude Code plugins and Pi packages from the same collection of
-[Agent Skills](https://agentskills.io) and MCP servers. Fanout validates your
-skills, copies their files, and adds the manifests each client needs.
+Build Codex, Antigravity, Claude Code, and Cursor plugins and Pi packages from
+the same collection of [Agent Skills](https://agentskills.io) and MCP servers.
+Fanout validates your skills and `mcp.json`, copies their files, and adds the
+manifests each client needs.
 
 ```sh
 brew install taylortyler-1/tap/fanout
@@ -125,7 +126,9 @@ Output is written relative to your current directory:
 ```text
 dist/
   agent-plugin/       # portable plugin for Codex and other compatible clients
+  antigravity/        # plugin.json + skills + optional mcp_config.json
   claude-code/        # plugin + single-plugin marketplace + default fan icon
+  cursor/             # .cursor-plugin/plugin.json + skills + optional .mcp.json
   pi/                 # package.json + explicit Pi skills manifest
 ```
 
@@ -136,7 +139,9 @@ if none are configured.
 ## Bundle MCP servers
 
 Add an optional `mcp.json` at the collection root in [Agent Plugins 1.0.0
-format](https://agent-plugins.org/specification#72-mcp-servers):
+format](https://agent-plugins.org/specification#72-mcp-servers) or standard
+`mcp.json` format (`$schema` is optional, `type` is inferred from `command` or
+`url` when omitted, and `"type": "http"` is accepted as `streamable-http`):
 
 ```json
 {
@@ -148,28 +153,42 @@ format](https://agent-plugins.org/specification#72-mcp-servers):
 ```
 
 ```sh
+fanout validate ./my-skills
 fanout build ./my-skills -p all
 ```
 
-- **Codex (`agent-plugin`)** gets the source `mcp.json` unchanged.
+- **Codex (`agent-plugin`)** keeps canonical Agent Plugins 1.0.0 `mcp.json`
+  files unchanged, and normalizes standard `mcp.json` files by adding `$schema`
+  and canonical `type` values.
+- **Antigravity** gets a root `mcp_config.json` without `type` fields. Fanout
+  anchors `./` commands and relative `cwd` paths to `${PLUGIN_ROOT}` and
+  preserves `${PLUGIN_ROOT}` and `${PLUGIN_DATA}` in arguments, environment
+  values, and `cwd`. Antigravity does not support legacy `sse`.
 - **Claude Code** gets a root `.mcp.json`. Fanout maps `streamable-http` to
   `http`, keeps `sse` and `stdio`, and translates `${PLUGIN_ROOT}` and
   `${PLUGIN_DATA}` in stdio arguments and environment values to Claude's
   equivalents. A `./` command path is anchored to the installed plugin root.
-  Claude does not support an explicit stdio `cwd`; remove it or build only
-  `agent-plugin`. Client-specific extensions are not translated.
-- **Pi** bundles `mcp.json` and an extension that registers its stdio and
-  Streamable HTTP servers for the current session. It requires a Pi version
-  with native MCP extension registration (tested with Pi 1.8.0). Relative
-  stdio commands and the default working directory resolve to the package
-  root. `${PLUGIN_DATA}` is stored under the Pi agent directory at
+  Claude does not support an explicit stdio `cwd`; remove it or omit
+  `claude-code` from that build. Client-specific extensions are not translated.
+- **Cursor** gets a root `.mcp.json`. Fanout maps `streamable-http` to `http`,
+  keeps `sse` and `stdio`, anchors `./` commands and relative `cwd` paths to
+  `${CURSOR_PLUGIN_ROOT}`, and translates `${PLUGIN_ROOT}` to
+  `${CURSOR_PLUGIN_ROOT}` in arguments, environment values, and `cwd`. Cursor
+  does not support `${PLUGIN_DATA}`; omit `cursor` from builds that use it.
+- **Pi** bundles a normalized `mcp.json` and an extension that registers its
+  stdio and Streamable HTTP servers for the current session. It requires a Pi
+  version with native MCP extension registration (tested with Pi 1.8.0).
+  Relative stdio commands and the default working directory resolve to the
+  package root. `${PLUGIN_DATA}` is stored under the Pi agent directory at
   `fanout/plugin-data/<package-name>`. Pi does not support legacy `sse`;
   switch to a Streamable HTTP endpoint or leave `pi` out of that build.
 
 An MCP-only collection needs at least one server and must select only targets
-that support MCP. `fanout validate` still checks skills; `fanout build` checks
-MCP configuration for the selected targets. Fanout never starts or connects to
-these servers. Don't put credentials in the packaged file.
+that support MCP. `fanout validate` checks both skills and `mcp.json` (and
+target-specific MCP compatibility when `platforms` is configured or `-p` is
+passed); `fanout build` checks MCP configuration for the selected targets.
+Fanout never starts or connects to these servers. Don't put credentials in the
+packaged file.
 
 ## Use your skills
 
@@ -179,6 +198,24 @@ Build with `-p agent-plugin` and point a Codex marketplace entry at the
 resulting `dist/agent-plugin` directory. See the
 [Codex plugin packaging guide](https://developers.openai.com/codex/plugins/build)
 for local setup.
+
+### Antigravity
+
+Build with `-p antigravity` and install globally, into a workspace
+(`.agents/plugins/my-skills`), or with the Antigravity CLI:
+
+```sh
+agy plugin install ./dist/antigravity
+```
+
+### Cursor
+
+Build with `-p cursor` and copy the generated plugin into Cursor's local plugins
+directory:
+
+```sh
+cp -R ./dist/cursor ~/.cursor/plugins/local/my-skills
+```
 
 ### Claude Code
 
@@ -248,7 +285,7 @@ homepage: https://example.com
 repository: https://github.com/you/my-skills
 license: MIT
 keywords: [docs]
-platforms: [agent-plugin, claude-code, pi]   # default: [claude-code]
+platforms: [agent-plugin, antigravity, claude-code, cursor, pi]   # default: [claude-code]
 skills: [explain-code]         # default: all discovered skills
 exclude: [dist, examples]      # default: [dist]
 ```

@@ -20,11 +20,17 @@ skillsDir: skills
 
 The name must be kebab-case. `skillsDir` is a relative path inside the generated
 plugin and defaults to `skills`. To package a collection's root `mcp.json`, set
-`mcpFormat: agent-plugin` for portable output, `mcpFormat: claude-code` for
-native `.mcp.json`, or `mcpFormat: pi` for `mcp.json` plus `mcp.ts`. A custom
-Pi template must declare `./mcp.ts` in `pi.extensions` and include both files
-in the npm `files` list when `.HasMCP` is true. Leave `mcpFormat` unset for
-skills-only output. Don't put scaffold files or templates at generated MCP
+`mcpFormat` to one of:
+
+- `agent-plugin` for portable Agent Plugins 1.0.0 `mcp.json`
+- `antigravity` for Antigravity `mcp_config.json`
+- `claude-code` for Claude Code `.mcp.json`
+- `cursor` for Cursor `.mcp.json`
+- `pi` for `mcp.json` plus `mcp.ts`
+
+A custom Pi template must declare `./mcp.ts` in `pi.extensions` and include both
+files in the npm `files` list when `.HasMCP` is true. Leave `mcpFormat` unset
+for skills-only output. Don't put scaffold files or templates at generated MCP
 asset paths.
 
 Build with:
