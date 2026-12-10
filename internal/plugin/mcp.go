@@ -31,10 +31,11 @@ type mcpServer struct {
 }
 
 // MCP is an optional portable Agent Plugins configuration. Preserve the
-// original document for clients that read it directly, including extensions.
+// original document for clients that read it directly when it already conforms
+// to the portable schema, and normalize standard mcp.json inputs otherwise.
 type MCP struct {
-	source  []byte
-	servers map[string]mcpServer
+	portable []byte
+	servers  map[string]mcpServer
 }
 
 func LoadMCP(repo string) (*MCP, error) {
@@ -46,25 +47,94 @@ func LoadMCP(repo string) (*MCP, error) {
 	if err != nil {
 		return nil, err
 	}
-	var doc struct {
-		Schema  string               `json:"$schema"`
-		Servers map[string]mcpServer `json:"mcpServers"`
-	}
-	if err := json.Unmarshal(b, &doc); err != nil {
+	var rawDoc map[string]json.RawMessage
+	if err := json.Unmarshal(b, &rawDoc); err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
-	if doc.Schema != mcpSchema {
-		return nil, fmt.Errorf("%s: $schema must be %s", path, mcpSchema)
-	}
-	if doc.Servers == nil {
+	if rawDoc == nil {
 		return nil, fmt.Errorf("%s: mcpServers must be an object", path)
 	}
-	for _, name := range slices.Sorted(maps.Keys(doc.Servers)) {
-		if err := doc.Servers[name].validate(); err != nil {
+
+	alreadyPortable := false
+	if rawSchema, ok := rawDoc["$schema"]; ok {
+		var schema string
+		if err := json.Unmarshal(rawSchema, &schema); err != nil || schema != mcpSchema {
+			return nil, fmt.Errorf("%s: $schema must be %s", path, mcpSchema)
+		}
+		alreadyPortable = true
+	}
+
+	rawServersBytes, ok := rawDoc["mcpServers"]
+	if !ok {
+		return nil, fmt.Errorf("%s: mcpServers must be an object", path)
+	}
+	var rawServers map[string]json.RawMessage
+	if err := json.Unmarshal(rawServersBytes, &rawServers); err != nil || rawServers == nil {
+		return nil, fmt.Errorf("%s: mcpServers must be an object", path)
+	}
+
+	servers := make(map[string]mcpServer, len(rawServers))
+	for _, name := range slices.Sorted(maps.Keys(rawServers)) {
+		var rawServer map[string]json.RawMessage
+		if err := json.Unmarshal(rawServers[name], &rawServer); err != nil || rawServer == nil {
+			return nil, fmt.Errorf("%s: MCP server %q: must be an object", path, name)
+		}
+		var s mcpServer
+		if err := json.Unmarshal(rawServers[name], &s); err != nil {
 			return nil, fmt.Errorf("%s: MCP server %q: %w", path, name, err)
 		}
+		rawType := s.Type
+		switch s.Type {
+		case "":
+			switch {
+			case strings.TrimSpace(s.Command) != "" && s.URL == "":
+				s.Type = "stdio"
+			case s.URL != "" && strings.TrimSpace(s.Command) == "":
+				s.Type = "streamable-http"
+			default:
+				return nil, fmt.Errorf("%s: MCP server %q: type must be stdio, streamable-http, http, or sse (or set command or url)", path, name)
+			}
+		case "http":
+			s.Type = "streamable-http"
+		}
+		if err := s.validate(); err != nil {
+			return nil, fmt.Errorf("%s: MCP server %q: %w", path, name, err)
+		}
+		if rawType != s.Type {
+			alreadyPortable = false
+			typeJSON, err := json.Marshal(s.Type)
+			if err != nil {
+				return nil, err
+			}
+			rawServer["type"] = typeJSON
+			serverJSON, err := json.Marshal(rawServer)
+			if err != nil {
+				return nil, err
+			}
+			rawServers[name] = serverJSON
+		}
+		servers[name] = s
 	}
-	return &MCP{source: b, servers: doc.Servers}, nil
+
+	portable := b
+	if !alreadyPortable {
+		schemaJSON, err := json.Marshal(mcpSchema)
+		if err != nil {
+			return nil, err
+		}
+		rawDoc["$schema"] = schemaJSON
+		serversJSON, err := json.Marshal(rawServers)
+		if err != nil {
+			return nil, err
+		}
+		rawDoc["mcpServers"] = serversJSON
+		portable, err = json.MarshalIndent(rawDoc, "", "  ")
+		if err != nil {
+			return nil, err
+		}
+		portable = append(portable, '\n')
+	}
+	return &MCP{portable: portable, servers: servers}, nil
 }
 
 func (s mcpServer) validate() error {
@@ -85,7 +155,7 @@ func (s mcpServer) validate() error {
 			return errors.New("remote servers do not accept command, args, env, or cwd")
 		}
 	default:
-		return errors.New("type must be stdio, streamable-http, or sse")
+		return errors.New("type must be stdio, streamable-http, http, or sse")
 	}
 	return nil
 }
@@ -105,6 +175,13 @@ func (m *MCP) HasServers() bool {
 	return m != nil && len(m.servers) > 0
 }
 
+func (m *MCP) ServerCount() int {
+	if m == nil {
+		return 0
+	}
+	return len(m.servers)
+}
+
 // MCPFiles holds the configuration and any loader required by a platform.
 // A nil slice means no MCP artifacts should be written.
 type MCPFiles []mcpFile
@@ -115,12 +192,12 @@ type mcpFile struct {
 }
 
 func (m *MCP) FilesFor(format platform.MCPFormat) (MCPFiles, error) {
-	if m == nil || format == "" {
+	if !m.HasServers() || format == "" {
 		return nil, nil
 	}
 	switch format {
 	case platform.MCPAgentPlugin:
-		return MCPFiles{{name: MCPFileName, data: m.source}}, nil
+		return MCPFiles{{name: MCPFileName, data: m.portable}}, nil
 	case platform.MCPClaudeCode:
 		return m.claudeFiles()
 	case platform.MCPPi:
@@ -163,6 +240,19 @@ func (m *MCP) claudeFiles() (MCPFiles, error) {
 		return nil, err
 	}
 	return MCPFiles{{name: ".mcp.json", data: append(b, '\n')}}, nil
+}
+
+func validPluginMCPCwd(cwd string) bool {
+	if cwd == "" || cwd == "." || cwd == "${PLUGIN_ROOT}" || cwd == "${PLUGIN_DATA}" {
+		return true
+	}
+	for _, prefix := range []string{"./", "${PLUGIN_ROOT}/", "${PLUGIN_DATA}/"} {
+		if rel, ok := strings.CutPrefix(cwd, prefix); ok {
+			clean := path.Clean(rel)
+			return !strings.ContainsAny(rel, `\:$`) && !strings.HasPrefix(rel, "/") && clean != ".." && !strings.HasPrefix(clean, "../")
+		}
+	}
+	return false
 }
 
 func (files MCPFiles) write(dir string) error {

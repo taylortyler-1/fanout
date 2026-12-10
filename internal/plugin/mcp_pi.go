@@ -4,7 +4,6 @@ import (
 	_ "embed"
 	"fmt"
 	"maps"
-	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -33,22 +32,9 @@ func (m *MCP) piFiles() (MCPFiles, error) {
 		if s.Type == "sse" {
 			return nil, fmt.Errorf("%s: MCP server %q: Pi does not support legacy SSE; use a streamable-http endpoint", MCPFileName, name)
 		}
-		if !validPiMCPCwd(s.Cwd) {
+		if !validPluginMCPCwd(s.Cwd) {
 			return nil, fmt.Errorf("%s: MCP server %q: cwd must stay inside the plugin root or data directory", MCPFileName, name)
 		}
 	}
-	return MCPFiles{{name: MCPFileName, data: m.source}, {name: "mcp.ts", data: piMCPExtension}}, nil
-}
-
-func validPiMCPCwd(cwd string) bool {
-	if cwd == "" || cwd == "${PLUGIN_ROOT}" || cwd == "${PLUGIN_DATA}" {
-		return true
-	}
-	for _, prefix := range []string{"./", "${PLUGIN_ROOT}/", "${PLUGIN_DATA}/"} {
-		if rel, ok := strings.CutPrefix(cwd, prefix); ok {
-			clean := path.Clean(rel)
-			return !strings.ContainsAny(rel, `\:$`) && !strings.HasPrefix(rel, "/") && clean != ".." && !strings.HasPrefix(clean, "../")
-		}
-	}
-	return false
+	return MCPFiles{{name: MCPFileName, data: m.portable}, {name: "mcp.ts", data: piMCPExtension}}, nil
 }

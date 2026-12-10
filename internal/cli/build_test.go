@@ -67,6 +67,20 @@ func TestCLIFlow(t *testing.T) {
 
 const testMCPSchema = `"$schema":"https://agent-plugins.org/schemas/1.0.0/mcp.schema.json"`
 
+func assertJSONEqual(t *testing.T, label string, gotBytes []byte, wantJSON string) {
+	t.Helper()
+	var got, want any
+	if err := json.Unmarshal(gotBytes, &got); err != nil {
+		t.Fatalf("%s: invalid JSON %s: %v", label, gotBytes, err)
+	}
+	if err := json.Unmarshal([]byte(wantJSON), &want); err != nil {
+		t.Fatalf("%s: invalid expected JSON %s: %v", label, wantJSON, err)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("%s:\ngot:  %s\nwant: %s", label, gotBytes, wantJSON)
+	}
+}
+
 func TestBuildMCP(t *testing.T) {
 	repo := t.TempDir()
 	put(t, filepath.Join(repo, "hello", "SKILL.md"), "---\nname: hello\ndescription: Hello\n---\n")
@@ -159,10 +173,42 @@ func TestBuildMCPOnly(t *testing.T) {
 	}
 }
 
+func TestBuildFlexibleMCP(t *testing.T) {
+	repo, out := t.TempDir(), t.TempDir()
+	// Standard mcp.json without $schema, omitting type on command/url servers,
+	// using "http" alias, and preserving extra server extension fields.
+	put(t, filepath.Join(repo, "mcp.json"), `{"mcpServers":{
+		"local":{"command":"./bin/server","args":["--stdio"],"extensions":{"x-custom":true}},
+		"inferred-remote":{"url":"https://example.com/mcp"},
+		"http-remote":{"type":"http","url":"https://example.com/http","headers":{"X-Test":"1"}}
+	}}`)
+	if _, err := execute("build", repo, "--name", "example", "-p", "all", "-o", out); err != nil {
+		t.Fatal(err)
+	}
+	const wantPortable = `{` + testMCPSchema + `,"mcpServers":{
+		"local":{"type":"stdio","command":"./bin/server","args":["--stdio"],"extensions":{"x-custom":true}},
+		"inferred-remote":{"type":"streamable-http","url":"https://example.com/mcp"},
+		"http-remote":{"type":"streamable-http","url":"https://example.com/http","headers":{"X-Test":"1"}}
+	}}`
+	for _, p := range []string{
+		filepath.Join(out, "agent-plugin", "mcp.json"),
+		filepath.Join(out, "pi", "mcp.json"),
+	} {
+		b, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		assertJSONEqual(t, p, b, wantPortable)
+	}
+}
+
 func TestBuildRejectsBadMCPBeforeReplacingOutput(t *testing.T) {
 	for _, tc := range []struct{ name, source, want string }{
 		{"malformed", `{`, "unexpected end of JSON"},
-		{"missing schema", `{"mcpServers":{}}`, "$schema must be"},
+		{"wrong schema", `{"$schema":"https://example.com/other.json","mcpServers":{}}`, "$schema must be"},
+		{"null server", `{"mcpServers":{"bad":null}}`, "must be an object"},
+		{"ambiguous omitted type", `{"mcpServers":{"ambiguous":{}}}`, "type must be"},
+		{"both command and url", `{"mcpServers":{"both":{"command":"server","url":"https://example.com/mcp"}}}`, "type must be"},
 		{"escaping command", `{` + testMCPSchema + `,"mcpServers":{"local":{"type":"stdio","command":"./../server"}}}`, "command must be a bare executable name"},
 		{"missing servers", `{` + testMCPSchema + `}`, "mcpServers must be an object"},
 		{"missing URL", `{` + testMCPSchema + `,"mcpServers":{"docs":{"type":"streamable-http"}}}`, `MCP server "docs": remote servers require`},
