@@ -1,0 +1,4 @@
+name: cursor
+description: Cursor plugin with skills and .mcp.json
+skillsDir: skills
+mcpFormat: cursor

@@ -202,6 +202,8 @@ func (m *MCP) FilesFor(format platform.MCPFormat) (MCPFiles, error) {
 		return m.antigravityFiles()
 	case platform.MCPClaudeCode:
 		return m.claudeFiles()
+	case platform.MCPCursor:
+		return m.cursorFiles()
 	case platform.MCPPi:
 		return m.piFiles()
 	default:
@@ -255,6 +257,87 @@ func (m *MCP) antigravityFiles() (MCPFiles, error) {
 	return MCPFiles{{name: "mcp_config.json", data: append(b, '\n')}}, nil
 }
 
+func (m *MCP) cursorFiles() (MCPFiles, error) {
+	replace := strings.NewReplacer("${PLUGIN_ROOT}", "${CURSOR_PLUGIN_ROOT}").Replace
+	servers := make(map[string]mcpServer, len(m.servers))
+	for _, name := range slices.Sorted(maps.Keys(m.servers)) {
+		s := m.servers[name]
+		switch s.Type {
+		case "streamable-http":
+			s.Type = "http"
+		case "stdio":
+			if usesPluginData(s) {
+				return nil, fmt.Errorf("%s: MCP server %q: Cursor does not support ${PLUGIN_DATA}", MCPFileName, name)
+			}
+			if !validPluginMCPCwd(s.Cwd) {
+				return nil, fmt.Errorf("%s: MCP server %q: cwd must stay inside the plugin root", MCPFileName, name)
+			}
+			if strings.HasPrefix(s.Command, "./") {
+				s.Command = "${CURSOR_PLUGIN_ROOT}/" + strings.TrimPrefix(s.Command, "./")
+			}
+			s.Cwd = replace(anchorPluginCwd(s.Cwd, "${CURSOR_PLUGIN_ROOT}"))
+			s.Args = slices.Clone(s.Args)
+			for i, arg := range s.Args {
+				s.Args[i] = replace(arg)
+			}
+			s.Env = maps.Clone(s.Env)
+			for key, value := range s.Env {
+				s.Env[key] = replace(value)
+			}
+		}
+		servers[name] = s
+	}
+	b, err := json.MarshalIndent(struct {
+		Servers map[string]mcpServer `json:"mcpServers"`
+	}{Servers: servers}, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+	return MCPFiles{{name: ".mcp.json", data: append(b, '\n')}}, nil
+}
+
+func usesPluginData(s mcpServer) bool {
+	if strings.Contains(s.Cwd, "${PLUGIN_DATA}") {
+		return true
+	}
+	if slices.ContainsFunc(s.Args, func(a string) bool { return strings.Contains(a, "${PLUGIN_DATA}") }) {
+		return true
+	}
+	for _, v := range s.Env {
+		if strings.Contains(v, "${PLUGIN_DATA}") {
+			return true
+		}
+	}
+	return false
+}
+
+func anchorPluginCwd(cwd, rootVar string) string {
+	if cwd == "." {
+		return rootVar
+	}
+	if rel, ok := strings.CutPrefix(cwd, "./"); ok {
+		clean := path.Clean(rel)
+		if clean == "." {
+			return rootVar
+		}
+		return rootVar + "/" + clean
+	}
+	return cwd
+}
+
+func validPluginMCPCwd(cwd string) bool {
+	if cwd == "" || cwd == "." || cwd == "${PLUGIN_ROOT}" || cwd == "${PLUGIN_DATA}" {
+		return true
+	}
+	for _, prefix := range []string{"./", "${PLUGIN_ROOT}/", "${PLUGIN_DATA}/"} {
+		if rel, ok := strings.CutPrefix(cwd, prefix); ok {
+			clean := path.Clean(rel)
+			return !strings.ContainsAny(rel, `\:$`) && !strings.HasPrefix(rel, "/") && clean != ".." && !strings.HasPrefix(clean, "../")
+		}
+	}
+	return false
+}
+
 func (m *MCP) claudeFiles() (MCPFiles, error) {
 	replace := strings.NewReplacer("${PLUGIN_ROOT}", "${CLAUDE_PLUGIN_ROOT}", "${PLUGIN_DATA}", "${CLAUDE_PLUGIN_DATA}").Replace
 	servers := make(map[string]mcpServer, len(m.servers))
@@ -288,33 +371,6 @@ func (m *MCP) claudeFiles() (MCPFiles, error) {
 		return nil, err
 	}
 	return MCPFiles{{name: ".mcp.json", data: append(b, '\n')}}, nil
-}
-
-func anchorPluginCwd(cwd, rootVar string) string {
-	if cwd == "." {
-		return rootVar
-	}
-	if rel, ok := strings.CutPrefix(cwd, "./"); ok {
-		clean := path.Clean(rel)
-		if clean == "." {
-			return rootVar
-		}
-		return rootVar + "/" + clean
-	}
-	return cwd
-}
-
-func validPluginMCPCwd(cwd string) bool {
-	if cwd == "" || cwd == "." || cwd == "${PLUGIN_ROOT}" || cwd == "${PLUGIN_DATA}" {
-		return true
-	}
-	for _, prefix := range []string{"./", "${PLUGIN_ROOT}/", "${PLUGIN_DATA}/"} {
-		if rel, ok := strings.CutPrefix(cwd, prefix); ok {
-			clean := path.Clean(rel)
-			return !strings.ContainsAny(rel, `\:$`) && !strings.HasPrefix(rel, "/") && clean != ".." && !strings.HasPrefix(clean, "../")
-		}
-	}
-	return false
 }
 
 func (files MCPFiles) write(dir string) error {

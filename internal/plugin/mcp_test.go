@@ -82,6 +82,7 @@ func TestLoadMCPAndFormats(t *testing.T) {
 		for _, format := range []platform.MCPFormat{
 			platform.MCPAgentPlugin,
 			platform.MCPAntigravity,
+			platform.MCPCursor,
 			platform.MCPPi,
 		} {
 			files, err := m.FilesFor(format)

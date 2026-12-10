@@ -24,7 +24,7 @@ description: %s
 author:
   name: %q
 license: MIT
-platforms: [agent-plugin, antigravity, claude-code, pi]
+platforms: [agent-plugin, antigravity, claude-code, cursor, pi]
 `
 
 const skillTemplate = `---

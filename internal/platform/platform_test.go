@@ -26,10 +26,10 @@ func TestLoadPaths(t *testing.T) {
 
 func TestBuiltin(t *testing.T) {
 	ps, err := Builtin()
-	if err != nil || len(ps) != 4 {
+	if err != nil || len(ps) != 5 {
 		t.Fatalf("builtin platforms: %v, %v", ps, err)
 	}
-	want := []string{"agent-plugin", "antigravity", "claude-code", "pi"}
+	want := []string{"agent-plugin", "antigravity", "claude-code", "cursor", "pi"}
 	for i, name := range want {
 		if ps[i].Name != name {
 			t.Fatalf("platform[%d] = %s, want %s", i, ps[i].Name, name)

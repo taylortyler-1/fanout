@@ -85,7 +85,7 @@ func TestBuildMCP(t *testing.T) {
 	repo := t.TempDir()
 	put(t, filepath.Join(repo, "hello", "SKILL.md"), "---\nname: hello\ndescription: Hello\n---\n")
 	const source = `{` + testMCPSchema + `,"mcpServers":{
-		"local":{"type":"stdio","command":"./skills/hello/server","args":["${PLUGIN_ROOT}/cfg"],"env":{"CACHE":"${PLUGIN_DATA}/cache"}},
+		"local":{"type":"stdio","command":"./skills/hello/server","args":["${PLUGIN_ROOT}/cfg"],"env":{"CFG":"${PLUGIN_ROOT}/env"}},
 		"remote":{"type":"streamable-http","url":"https://example.com/mcp","headers":{"X-Example":"test"}}
 	}}`
 	input := filepath.Join(repo, "mcp.json")
@@ -97,7 +97,11 @@ func TestBuildMCP(t *testing.T) {
 	}
 	portable := filepath.Join(out, "agent-plugin", "mcp.json")
 	antigravityMCP := filepath.Join(out, "antigravity", "mcp_config.json")
-	native := filepath.Join(out, "claude-code", ".mcp.json")
+	claudeMCP := filepath.Join(out, "claude-code", ".mcp.json")
+	cursorMCP := filepath.Join(out, "cursor", ".mcp.json")
+	piConfig := filepath.Join(out, "pi", "mcp.json")
+	piExtension := filepath.Join(out, "pi", "mcp.ts")
+
 	if b, err := os.ReadFile(portable); err != nil || string(b) != source {
 		t.Fatalf("portable MCP: %s, %v", b, err)
 	}
@@ -106,30 +110,28 @@ func TestBuildMCP(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertJSONEqual(t, "Antigravity MCP", b, `{"mcpServers":{
-		"local":{"command":"${PLUGIN_ROOT}/skills/hello/server","args":["${PLUGIN_ROOT}/cfg"],"env":{"CACHE":"${PLUGIN_DATA}/cache"}},
+		"local":{"command":"${PLUGIN_ROOT}/skills/hello/server","args":["${PLUGIN_ROOT}/cfg"],"env":{"CFG":"${PLUGIN_ROOT}/env"}},
 		"remote":{"url":"https://example.com/mcp","headers":{"X-Example":"test"}}
 	}}`)
-	b, err = os.ReadFile(native)
+
+	b, err = os.ReadFile(claudeMCP)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var got any
-	if err := json.Unmarshal(b, &got); err != nil {
-		t.Fatal(err)
-	}
-	const want = `{"mcpServers":{
-		"local":{"type":"stdio","command":"${CLAUDE_PLUGIN_ROOT}/skills/hello/server","args":["${CLAUDE_PLUGIN_ROOT}/cfg"],"env":{"CACHE":"${CLAUDE_PLUGIN_DATA}/cache"}},
+	assertJSONEqual(t, "Claude MCP", b, `{"mcpServers":{
+		"local":{"type":"stdio","command":"${CLAUDE_PLUGIN_ROOT}/skills/hello/server","args":["${CLAUDE_PLUGIN_ROOT}/cfg"],"env":{"CFG":"${CLAUDE_PLUGIN_ROOT}/env"}},
 		"remote":{"type":"http","url":"https://example.com/mcp","headers":{"X-Example":"test"}}
-	}}`
-	var expected any
-	if err := json.Unmarshal([]byte(want), &expected); err != nil {
+	}}`)
+
+	b, err = os.ReadFile(cursorMCP)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(got, expected) {
-		t.Fatalf("Claude MCP: %s, want %s", b, want)
-	}
-	piConfig := filepath.Join(out, "pi", "mcp.json")
-	piExtension := filepath.Join(out, "pi", "mcp.ts")
+	assertJSONEqual(t, "Cursor MCP", b, `{"mcpServers":{
+		"local":{"type":"stdio","command":"${CURSOR_PLUGIN_ROOT}/skills/hello/server","args":["${CURSOR_PLUGIN_ROOT}/cfg"],"env":{"CFG":"${CURSOR_PLUGIN_ROOT}/env"}},
+		"remote":{"type":"http","url":"https://example.com/mcp","headers":{"X-Example":"test"}}
+	}}`)
+
 	if b, err := os.ReadFile(piConfig); err != nil || string(b) != source {
 		t.Fatalf("Pi MCP: %s, %v", b, err)
 	}
@@ -144,7 +146,7 @@ func TestBuildMCP(t *testing.T) {
 	if _, err := execute(append(args, "--force")...); err != nil {
 		t.Fatal(err)
 	}
-	for _, p := range []string{portable, antigravityMCP, native, piConfig, piExtension} {
+	for _, p := range []string{portable, antigravityMCP, claudeMCP, cursorMCP, piConfig, piExtension} {
 		if _, err := os.Stat(p); !os.IsNotExist(err) {
 			t.Fatalf("stale MCP configuration %s: %v", p, err)
 		}
@@ -152,33 +154,31 @@ func TestBuildMCP(t *testing.T) {
 	checkPiMCPManifest(t, out, false)
 }
 
-func checkPiMCPManifest(t *testing.T, out string, wantMCP bool) {
-	t.Helper()
-	b, err := os.ReadFile(filepath.Join(out, "pi", "package.json"))
+func TestBuildMCPPluginData(t *testing.T) {
+	repo, out := t.TempDir(), t.TempDir()
+	put(t, filepath.Join(repo, "hello", "SKILL.md"), "---\nname: hello\ndescription: Hello\n---\n")
+	put(t, filepath.Join(repo, "mcp.json"), `{`+testMCPSchema+`,"mcpServers":{
+		"local":{"type":"stdio","command":"./skills/hello/server","args":["${PLUGIN_DATA}/db"],"env":{"CACHE":"${PLUGIN_DATA}/cache"}}
+	}}`)
+	if _, err := execute("build", repo, "-p", "agent-plugin,antigravity,claude-code,pi", "-o", out); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(filepath.Join(out, "antigravity", "mcp_config.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	var manifest struct {
-		Files []string `json:"files"`
-		Pi    struct {
-			Extensions []string `json:"extensions"`
-		} `json:"pi"`
-	}
-	if err := json.Unmarshal(b, &manifest); err != nil {
+	assertJSONEqual(t, "Antigravity PLUGIN_DATA", b, `{"mcpServers":{
+		"local":{"command":"${PLUGIN_ROOT}/skills/hello/server","args":["${PLUGIN_DATA}/db"],"env":{"CACHE":"${PLUGIN_DATA}/cache"}}
+	}}`)
+	b, err = os.ReadFile(filepath.Join(out, "claude-code", ".mcp.json"))
+	if err != nil {
 		t.Fatal(err)
 	}
-	if slices.Contains(manifest.Files, "mcp.json") != wantMCP ||
-		slices.Contains(manifest.Files, "mcp.ts") != wantMCP ||
-		slices.Contains(manifest.Pi.Extensions, "./mcp.ts") != wantMCP {
-		t.Fatalf("Pi MCP in manifest: want %t, got %s", wantMCP, b)
-	}
-}
-
-func TestBuildMCPOnly(t *testing.T) {
-	repo, out := t.TempDir(), t.TempDir()
-	put(t, filepath.Join(repo, "mcp.json"), `{`+testMCPSchema+`,"mcpServers":{"local":{"type":"stdio","command":"server"}}}`)
-	if _, err := execute("build", repo, "--name", "example", "-p", "all", "-o", out); err != nil {
-		t.Fatal(err)
+	assertJSONEqual(t, "Claude PLUGIN_DATA", b, `{"mcpServers":{
+		"local":{"type":"stdio","command":"${CLAUDE_PLUGIN_ROOT}/skills/hello/server","args":["${CLAUDE_PLUGIN_DATA}/db"],"env":{"CACHE":"${CLAUDE_PLUGIN_DATA}/cache"}}
+	}}`)
+	if _, err := execute("build", repo, "-p", "cursor", "-o", out); err == nil || !strings.Contains(err.Error(), "Cursor does not support ${PLUGIN_DATA}") {
+		t.Fatalf("expected Cursor PLUGIN_DATA error, got %v", err)
 	}
 }
 
@@ -214,6 +214,36 @@ func TestBuildFlexibleMCP(t *testing.T) {
 	}
 }
 
+func checkPiMCPManifest(t *testing.T, out string, wantMCP bool) {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(out, "pi", "package.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var manifest struct {
+		Files []string `json:"files"`
+		Pi    struct {
+			Extensions []string `json:"extensions"`
+		} `json:"pi"`
+	}
+	if err := json.Unmarshal(b, &manifest); err != nil {
+		t.Fatal(err)
+	}
+	if slices.Contains(manifest.Files, "mcp.json") != wantMCP ||
+		slices.Contains(manifest.Files, "mcp.ts") != wantMCP ||
+		slices.Contains(manifest.Pi.Extensions, "./mcp.ts") != wantMCP {
+		t.Fatalf("Pi MCP in manifest: want %t, got %s", wantMCP, b)
+	}
+}
+
+func TestBuildMCPOnly(t *testing.T) {
+	repo, out := t.TempDir(), t.TempDir()
+	put(t, filepath.Join(repo, "mcp.json"), `{`+testMCPSchema+`,"mcpServers":{"local":{"type":"stdio","command":"server"}}}`)
+	if _, err := execute("build", repo, "--name", "example", "-p", "all", "-o", out); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestBuildRejectsBadMCPBeforeReplacingOutput(t *testing.T) {
 	for _, tc := range []struct{ name, source, want string }{
 		{"malformed", `{`, "unexpected end of JSON"},
@@ -242,34 +272,73 @@ func TestBuildRejectsBadMCPBeforeReplacingOutput(t *testing.T) {
 	}
 }
 
-func TestBuildAntigravityMCP(t *testing.T) {
-	repo, out := t.TempDir(), t.TempDir()
-	put(t, filepath.Join(repo, "mcp.json"), `{"mcpServers":{
-		"rel":{"command":"server","cwd":"./sub"},
-		"dot":{"command":"server","cwd":"."},
-		"data":{"command":"server","cwd":"${PLUGIN_DATA}/state"}
-	}}`)
-	if _, err := execute("build", repo, "--name", "example", "-p", "antigravity", "-o", out); err != nil {
-		t.Fatal(err)
-	}
-	b, err := os.ReadFile(filepath.Join(out, "antigravity", "mcp_config.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	assertJSONEqual(t, "antigravity cwd", b, `{"mcpServers":{
-		"rel":{"command":"server","cwd":"${PLUGIN_ROOT}/sub"},
-		"dot":{"command":"server","cwd":"${PLUGIN_ROOT}"},
-		"data":{"command":"server","cwd":"${PLUGIN_DATA}/state"}
-	}}`)
+func TestBuildAntigravityAndCursorMCP(t *testing.T) {
+	t.Run("antigravity cwd and sse", func(t *testing.T) {
+		repo, out := t.TempDir(), t.TempDir()
+		put(t, filepath.Join(repo, "mcp.json"), `{"mcpServers":{
+			"rel":{"command":"server","cwd":"./sub"},
+			"dot":{"command":"server","cwd":"."},
+			"data":{"command":"server","cwd":"${PLUGIN_DATA}/state"}
+		}}`)
+		if _, err := execute("build", repo, "--name", "example", "-p", "antigravity", "-o", out); err != nil {
+			t.Fatal(err)
+		}
+		b, err := os.ReadFile(filepath.Join(out, "antigravity", "mcp_config.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		assertJSONEqual(t, "antigravity cwd", b, `{"mcpServers":{
+			"rel":{"command":"server","cwd":"${PLUGIN_ROOT}/sub"},
+			"dot":{"command":"server","cwd":"${PLUGIN_ROOT}"},
+			"data":{"command":"server","cwd":"${PLUGIN_DATA}/state"}
+		}}`)
 
-	put(t, filepath.Join(repo, "mcp.json"), `{"mcpServers":{"legacy":{"type":"sse","url":"https://example.com/sse"}}}`)
-	if _, err := execute("build", repo, "--name", "example", "-p", "antigravity", "-o", out, "--force"); err == nil || !strings.Contains(err.Error(), "Antigravity does not support legacy SSE") {
-		t.Fatalf("expected Antigravity SSE error, got %v", err)
-	}
-	put(t, filepath.Join(repo, "mcp.json"), `{"mcpServers":{"bad":{"command":"server","cwd":"./../escape"}}}`)
-	if _, err := execute("build", repo, "--name", "example", "-p", "antigravity", "-o", out, "--force"); err == nil || !strings.Contains(err.Error(), "cwd must stay inside") {
-		t.Fatalf("expected Antigravity cwd error, got %v", err)
-	}
+		put(t, filepath.Join(repo, "mcp.json"), `{"mcpServers":{"legacy":{"type":"sse","url":"https://example.com/sse"}}}`)
+		if _, err := execute("build", repo, "--name", "example", "-p", "antigravity", "-o", out, "--force"); err == nil || !strings.Contains(err.Error(), "Antigravity does not support legacy SSE") {
+			t.Fatalf("expected Antigravity SSE error, got %v", err)
+		}
+		put(t, filepath.Join(repo, "mcp.json"), `{"mcpServers":{"bad":{"command":"server","cwd":"./../escape"}}}`)
+		if _, err := execute("build", repo, "--name", "example", "-p", "antigravity", "-o", out, "--force"); err == nil || !strings.Contains(err.Error(), "cwd must stay inside") {
+			t.Fatalf("expected Antigravity cwd error, got %v", err)
+		}
+	})
+
+	t.Run("cursor cwd sse and plugin data", func(t *testing.T) {
+		repo, out := t.TempDir(), t.TempDir()
+		put(t, filepath.Join(repo, "mcp.json"), `{"mcpServers":{
+			"rel":{"command":"server","cwd":"./sub"},
+			"root":{"command":"server","cwd":"${PLUGIN_ROOT}/dir"},
+			"legacy":{"type":"sse","url":"https://example.com/sse"}
+		}}`)
+		if _, err := execute("build", repo, "--name", "example", "-p", "cursor", "-o", out); err != nil {
+			t.Fatal(err)
+		}
+		b, err := os.ReadFile(filepath.Join(out, "cursor", ".mcp.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		assertJSONEqual(t, "cursor cwd and sse", b, `{"mcpServers":{
+			"rel":{"type":"stdio","command":"server","cwd":"${CURSOR_PLUGIN_ROOT}/sub"},
+			"root":{"type":"stdio","command":"server","cwd":"${CURSOR_PLUGIN_ROOT}/dir"},
+			"legacy":{"type":"sse","url":"https://example.com/sse"}
+		}}`)
+
+		for _, servers := range []string{
+			`"bad":{"command":"server","cwd":"${PLUGIN_DATA}"}`,
+			`"bad":{"command":"server","args":["${PLUGIN_DATA}/db"]}`,
+			`"bad":{"command":"server","env":{"DIR":"${PLUGIN_DATA}"}}`,
+		} {
+			put(t, filepath.Join(repo, "mcp.json"), `{"mcpServers":{`+servers+`}}`)
+			if _, err := execute("build", repo, "--name", "example", "-p", "cursor", "-o", out, "--force"); err == nil || !strings.Contains(err.Error(), "Cursor does not support ${PLUGIN_DATA}") {
+				t.Fatalf("expected Cursor PLUGIN_DATA error for %s, got %v", servers, err)
+			}
+		}
+
+		put(t, filepath.Join(repo, "mcp.json"), `{"mcpServers":{"bad":{"command":"server","cwd":"${PLUGIN_ROOT}/../escape"}}}`)
+		if _, err := execute("build", repo, "--name", "example", "-p", "cursor", "-o", out, "--force"); err == nil || !strings.Contains(err.Error(), "cwd must stay inside") {
+			t.Fatalf("expected Cursor cwd error, got %v", err)
+		}
+	})
 }
 
 func TestValidateMCP(t *testing.T) {
@@ -303,7 +372,7 @@ func TestValidateMCP(t *testing.T) {
 		if _, err := execute("validate", repo); err == nil || !strings.Contains(err.Error(), "Claude Code does not support cwd") {
 			t.Fatalf("expected configured platform cwd error, got %v", err)
 		}
-		if _, err := execute("validate", repo, "-p", "antigravity,pi"); err != nil {
+		if _, err := execute("validate", repo, "-p", "antigravity,cursor,pi"); err != nil {
 			t.Fatalf("explicit platform override failed: %v", err)
 		}
 	})
