@@ -198,6 +198,8 @@ func (m *MCP) FilesFor(format platform.MCPFormat) (MCPFiles, error) {
 	switch format {
 	case platform.MCPAgentPlugin:
 		return MCPFiles{{name: MCPFileName, data: m.portable}}, nil
+	case platform.MCPAntigravity:
+		return m.antigravityFiles()
 	case platform.MCPClaudeCode:
 		return m.claudeFiles()
 	case platform.MCPPi:
@@ -205,6 +207,52 @@ func (m *MCP) FilesFor(format platform.MCPFormat) (MCPFiles, error) {
 	default:
 		return nil, fmt.Errorf("unknown MCP format %q", format)
 	}
+}
+
+type antigravityMCPServer struct {
+	Command string            `json:"command,omitempty"`
+	Args    []string          `json:"args,omitempty"`
+	Env     map[string]string `json:"env,omitempty"`
+	Cwd     string            `json:"cwd,omitempty"`
+	URL     string            `json:"url,omitempty"`
+	Headers map[string]string `json:"headers,omitempty"`
+}
+
+func (m *MCP) antigravityFiles() (MCPFiles, error) {
+	servers := make(map[string]antigravityMCPServer, len(m.servers))
+	for _, name := range slices.Sorted(maps.Keys(m.servers)) {
+		s := m.servers[name]
+		switch s.Type {
+		case "sse":
+			return nil, fmt.Errorf("%s: MCP server %q: Antigravity does not support legacy SSE; use a streamable-http endpoint", MCPFileName, name)
+		case "streamable-http":
+			servers[name] = antigravityMCPServer{
+				URL:     s.URL,
+				Headers: maps.Clone(s.Headers),
+			}
+		case "stdio":
+			if !validPluginMCPCwd(s.Cwd) {
+				return nil, fmt.Errorf("%s: MCP server %q: cwd must stay inside the plugin root or data directory", MCPFileName, name)
+			}
+			cmd := s.Command
+			if strings.HasPrefix(cmd, "./") {
+				cmd = "${PLUGIN_ROOT}/" + strings.TrimPrefix(cmd, "./")
+			}
+			servers[name] = antigravityMCPServer{
+				Command: cmd,
+				Args:    slices.Clone(s.Args),
+				Env:     maps.Clone(s.Env),
+				Cwd:     anchorPluginCwd(s.Cwd, "${PLUGIN_ROOT}"),
+			}
+		}
+	}
+	b, err := json.MarshalIndent(struct {
+		Servers map[string]antigravityMCPServer `json:"mcpServers"`
+	}{Servers: servers}, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+	return MCPFiles{{name: "mcp_config.json", data: append(b, '\n')}}, nil
 }
 
 func (m *MCP) claudeFiles() (MCPFiles, error) {
@@ -240,6 +288,20 @@ func (m *MCP) claudeFiles() (MCPFiles, error) {
 		return nil, err
 	}
 	return MCPFiles{{name: ".mcp.json", data: append(b, '\n')}}, nil
+}
+
+func anchorPluginCwd(cwd, rootVar string) string {
+	if cwd == "." {
+		return rootVar
+	}
+	if rel, ok := strings.CutPrefix(cwd, "./"); ok {
+		clean := path.Clean(rel)
+		if clean == "." {
+			return rootVar
+		}
+		return rootVar + "/" + clean
+	}
+	return cwd
 }
 
 func validPluginMCPCwd(cwd string) bool {

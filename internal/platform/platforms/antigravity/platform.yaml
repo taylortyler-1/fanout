@@ -1,0 +1,4 @@
+name: antigravity
+description: Google Antigravity plugin with skills and mcp_config.json
+skillsDir: skills
+mcpFormat: antigravity

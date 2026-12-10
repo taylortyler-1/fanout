@@ -64,6 +64,71 @@ func TestBuildBuiltinPlatforms(t *testing.T) {
 	}
 }
 
+func TestAntigravityManifest(t *testing.T) {
+	p, err := platform.Lookup("antigravity")
+	if err != nil {
+		t.Fatal(err)
+	}
+	allowed := map[string]bool{
+		"name": true, "version": true, "description": true,
+		"author": true, "homepage": true, "repository": true,
+	}
+
+	t.Run("full", func(t *testing.T) {
+		out := t.TempDir()
+		meta := Metadata{
+			Name: "demo", Version: "2.0.0", Description: "d",
+			Author:   Author{Name: "Ann", Email: "a@example.com", URL: "https://example.com"},
+			Homepage: "https://example.com", Repository: "https://github.com/x/y",
+			License: "MIT", Keywords: []string{"k"},
+		}
+		if err := Build(p, meta, []*skill.Skill{testSkill(t)}, out); err != nil {
+			t.Fatal(err)
+		}
+		b, err := os.ReadFile(filepath.Join(out, "plugin.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got map[string]any
+		if err := json.Unmarshal(b, &got); err != nil {
+			t.Fatal(err)
+		}
+		for k := range got {
+			if !allowed[k] {
+				t.Errorf("unsupported top-level field %q in %s", k, b)
+			}
+		}
+		author, _ := got["author"].(map[string]any)
+		if got["name"] != "demo" || got["version"] != "2.0.0" || got["description"] != "d" ||
+			author["name"] != "Ann" || author["url"] != "https://example.com" ||
+			got["homepage"] != meta.Homepage || got["repository"] != meta.Repository {
+			t.Errorf("plugin.json = %s", b)
+		}
+		if _, ok := author["email"]; ok {
+			t.Errorf("author.email should be omitted in Antigravity plugin.json: %s", b)
+		}
+	})
+
+	t.Run("nameless author omitted", func(t *testing.T) {
+		out := t.TempDir()
+		meta := Metadata{Name: "demo", Version: "1.0.0", Author: Author{Email: "a@example.com", URL: "https://example.com"}}
+		if err := Build(p, meta, nil, out); err != nil {
+			t.Fatal(err)
+		}
+		b, err := os.ReadFile(filepath.Join(out, "plugin.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got map[string]any
+		if err := json.Unmarshal(b, &got); err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := got["author"]; ok {
+			t.Errorf("author without a name must be omitted: %s", b)
+		}
+	})
+}
+
 func TestClaudeCodeManifest(t *testing.T) {
 	p, err := platform.Lookup("claude-code")
 	if err != nil {

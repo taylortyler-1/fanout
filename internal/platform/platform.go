@@ -32,6 +32,7 @@ type MCPFormat string
 
 const (
 	MCPAgentPlugin MCPFormat = "agent-plugin"
+	MCPAntigravity MCPFormat = "antigravity"
 	MCPClaudeCode  MCPFormat = "claude-code"
 	MCPPi          MCPFormat = "pi"
 )
@@ -71,7 +72,7 @@ func Load(fsys fs.FS) (*Platform, error) {
 		return nil, fmt.Errorf("%s: skillsDir %q must be a relative path inside the plugin", descriptorFile, p.SkillsDir)
 	}
 	switch p.MCPFormat {
-	case "", MCPAgentPlugin, MCPClaudeCode, MCPPi:
+	case "", MCPAgentPlugin, MCPAntigravity, MCPClaudeCode, MCPPi:
 	default:
 		return nil, fmt.Errorf("%s: unknown mcpFormat %q", descriptorFile, p.MCPFormat)
 	}

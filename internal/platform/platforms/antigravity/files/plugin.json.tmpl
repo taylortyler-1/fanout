@@ -1,0 +1,21 @@
+{
+  "name": {{ json .Plugin.Name }},
+{{- with .Plugin.Description }}
+  "description": {{ json . }},
+{{- end }}
+{{- with .Plugin.Author.Name }}
+  "author": {
+    "name": {{ json . }}
+{{- with $.Plugin.Author.URL }},
+    "url": {{ json . }}
+{{- end }}
+  },
+{{- end }}
+{{- with .Plugin.Homepage }}
+  "homepage": {{ json . }},
+{{- end }}
+{{- with .Plugin.Repository }}
+  "repository": {{ json . }},
+{{- end }}
+  "version": {{ json .Plugin.Version }}
+}
