@@ -107,7 +107,8 @@ func runBuild(cmd *cobra.Command, repo string, o buildOptions) error {
 	if err != nil {
 		return err
 	}
-	allSkills, err := loadSkills(cmd, repo, append(cfg.ExcludeDirs(repo), outDir)...)
+	excludeDirs := cfg.ExcludeDirs(repo)
+	allSkills, err := loadSkills(cmd, repo, append(slices.Clone(excludeDirs), outDir)...)
 	if err != nil {
 		return err
 	}
@@ -118,18 +119,26 @@ func runBuild(cmd *cobra.Command, repo string, o buildOptions) error {
 	if err := checkComponents(repo, platforms, len(skills), mcp); err != nil {
 		return err
 	}
+	files, err := prepareFiles(repo, cfg.Files, platforms, allSkills, excludeDirs, outDir)
+	if err != nil {
+		return err
+	}
+	if err := checkMCPPaths(repo, mcp, platforms, skills, files); err != nil {
+		return err
+	}
 
-	// Check every target against all discovered skills, including unselected
-	// sources, before writing or deleting anything.
+	// Check every target against all discovered skills and bundled sources,
+	// including unselected skills, before writing or deleting anything.
 	for _, p := range platforms {
 		dst := filepath.Join(outDir, p.Name)
-		if err := checkOutput(dst, repo, allSkills, o.force); err != nil {
+		if err := checkOutput(dst, repo, allSkills, files, o.force); err != nil {
 			return err
 		}
 	}
 	for _, p := range platforms {
 		dst := filepath.Join(outDir, p.Name)
-		if err := buildPlatform(p, meta, skills, mcpFiles[p.Name], dst); err != nil {
+		assets := plugin.Assets{MCP: mcpFiles[p.Name], Files: files}
+		if err := buildPlatform(p, meta, skills, assets, dst); err != nil {
 			return err
 		}
 		if _, err := fmt.Fprintf(cmd.OutOrStdout(), "built %s %s@%s with %d skill(s) -> %s\n",
@@ -285,8 +294,8 @@ func containsPath(parent, child string) bool {
 }
 
 // checkOutput never mutates the filesystem. Resolve aliases before checking
-// containment so --force cannot delete source skills through a symlink.
-func checkOutput(dst, repo string, skills []*skill.Skill, force bool) error {
+// containment so --force cannot delete source skills or bundled files through a symlink.
+func checkOutput(dst, repo string, skills []*skill.Skill, files []plugin.BundledFile, force bool) error {
 	realDst, err := canonicalPath(dst)
 	if err != nil {
 		return err
@@ -308,6 +317,15 @@ func checkOutput(dst, repo string, skills []*skill.Skill, force bool) error {
 			return fmt.Errorf("output directory %s overlaps skill %s; choose another --out", relPath(dst), s.Name)
 		}
 	}
+	for _, f := range files {
+		realFile, err := canonicalPath(f.Source)
+		if err != nil {
+			return err
+		}
+		if containsPath(realDst, realFile) || containsPath(realFile, filepath.Dir(realDst)) || containsPath(realFile, realDst) {
+			return fmt.Errorf("output directory %s overlaps bundled file %s; choose another --out", relPath(dst), f.Rel)
+		}
+	}
 	entries, err := os.ReadDir(dst)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
@@ -326,7 +344,7 @@ func checkOutput(dst, repo string, skills []*skill.Skill, force bool) error {
 
 // Render and copy completely before replacing an existing plugin. A template
 // or copy failure leaves the previous output intact. Publication is per platform.
-func buildPlatform(p *platform.Platform, meta plugin.Metadata, skills []*skill.Skill, mcp plugin.MCPFiles, dst string) error {
+func buildPlatform(p *platform.Platform, meta plugin.Metadata, skills []*skill.Skill, assets plugin.Assets, dst string) error {
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 		return err
 	}
@@ -335,7 +353,7 @@ func buildPlatform(p *platform.Platform, meta plugin.Metadata, skills []*skill.S
 		return err
 	}
 	defer func() { _ = os.RemoveAll(stage) }()
-	if err := plugin.BuildWithMCP(p, meta, skills, mcp, stage); err != nil {
+	if err := plugin.BuildWithAssets(p, meta, skills, assets, stage); err != nil {
 		return err
 	}
 	if err := os.Chmod(stage, 0o755); err != nil {

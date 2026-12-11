@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/taylortyler-1/fanout/internal/plugin"
 	"github.com/taylortyler-1/fanout/internal/skill"
 )
 
@@ -94,6 +95,9 @@ func assertJSONEqual(t *testing.T, label string, gotBytes []byte, wantJSON strin
 func TestBuildMCP(t *testing.T) {
 	repo := t.TempDir()
 	put(t, filepath.Join(repo, "hello", "SKILL.md"), "---\nname: hello\ndescription: Hello\n---\n")
+	put(t, filepath.Join(repo, "cfg"), "config")
+	put(t, filepath.Join(repo, "env"), "env")
+	put(t, filepath.Join(repo, "fanout.yaml"), "files: [cfg, env]\n")
 	const source = `{` + testMCPSchema + `,"mcpServers":{
 		"local":{"type":"stdio","command":"./skills/hello/server","args":["${PLUGIN_ROOT}/cfg"],"env":{"CFG":"${PLUGIN_ROOT}/env"}},
 		"remote":{"type":"streamable-http","url":"https://example.com/mcp","headers":{"X-Example":"test"}}
@@ -194,6 +198,8 @@ func TestBuildMCPPluginData(t *testing.T) {
 
 func TestBuildFlexibleMCP(t *testing.T) {
 	repo, out := t.TempDir(), t.TempDir()
+	put(t, filepath.Join(repo, "bin", "server"), "#!/bin/sh\n")
+	put(t, filepath.Join(repo, "fanout.yaml"), "files: [bin]\n")
 	// Standard mcp.json without $schema, omitting type on command/url servers,
 	// using "http" alias, and preserving extra server extension fields.
 	put(t, filepath.Join(repo, "mcp.json"), `{"mcpServers":{
@@ -285,6 +291,8 @@ func TestBuildRejectsBadMCPBeforeReplacingOutput(t *testing.T) {
 func TestBuildAntigravityAndCursorMCP(t *testing.T) {
 	t.Run("antigravity cwd and sse", func(t *testing.T) {
 		repo, out := t.TempDir(), t.TempDir()
+		put(t, filepath.Join(repo, "sub", "README.md"), "sub")
+		put(t, filepath.Join(repo, "fanout.yaml"), "files: [sub]\n")
 		put(t, filepath.Join(repo, "mcp.json"), `{"mcpServers":{
 			"rel":{"command":"server","cwd":"./sub"},
 			"dot":{"command":"server","cwd":"."},
@@ -315,6 +323,9 @@ func TestBuildAntigravityAndCursorMCP(t *testing.T) {
 
 	t.Run("cursor cwd sse and plugin data", func(t *testing.T) {
 		repo, out := t.TempDir(), t.TempDir()
+		put(t, filepath.Join(repo, "sub", "README.md"), "sub")
+		put(t, filepath.Join(repo, "dir", "README.md"), "dir")
+		put(t, filepath.Join(repo, "fanout.yaml"), "files: [sub, dir]\n")
 		put(t, filepath.Join(repo, "mcp.json"), `{"mcpServers":{
 			"rel":{"command":"server","cwd":"./sub"},
 			"root":{"command":"server","cwd":"${PLUGIN_ROOT}/dir"},
@@ -371,18 +382,20 @@ func TestValidateMCP(t *testing.T) {
 
 	t.Run("defaults to claude-code when no config or platform flag", func(t *testing.T) {
 		repo := t.TempDir()
+		put(t, filepath.Join(repo, "sub", "keep"), "ok")
 		put(t, filepath.Join(repo, "mcp.json"), `{"mcpServers":{"local":{"command":"server","cwd":"./sub"}}}`)
 		if _, err := execute("validate", repo); err == nil || !strings.Contains(err.Error(), "Claude Code does not support cwd") {
 			t.Fatalf("expected Claude Code cwd error by default, got %v", err)
 		}
+		put(t, filepath.Join(repo, "fanout.yaml"), "files: [sub]\n")
 		if _, err := execute("validate", repo, "-p", "antigravity"); err != nil {
 			t.Fatalf("validate with -p antigravity failed: %v", err)
 		}
-		put(t, filepath.Join(repo, "fanout.yaml"), "platforms: [antigravity]\n")
+		put(t, filepath.Join(repo, "fanout.yaml"), "platforms: [antigravity]\nfiles: [sub]\n")
 		if _, err := execute("validate", repo); err != nil {
 			t.Fatalf("validate with configured antigravity failed: %v", err)
 		}
-		put(t, filepath.Join(repo, "fanout.yaml"), "platforms: [claude-code]\n")
+		put(t, filepath.Join(repo, "fanout.yaml"), "platforms: [claude-code]\nfiles: [sub]\n")
 		if _, err := execute("validate", repo); err == nil || !strings.Contains(err.Error(), "Claude Code does not support cwd") {
 			t.Fatalf("expected configured platform cwd error, got %v", err)
 		}
@@ -438,7 +451,10 @@ func TestCheckOutputProtectsSources(t *testing.T) {
 	repo := t.TempDir()
 	skillDir := filepath.Join(repo, "hello")
 	put(t, filepath.Join(skillDir, "SKILL.md"), "sentinel")
+	bundledDir := filepath.Join(repo, "servers")
+	put(t, filepath.Join(bundledDir, "index.js"), "console.log('hi')")
 	skills := []*skill.Skill{{Name: "hello", Dir: skillDir}}
+	files := []plugin.BundledFile{{Rel: "servers", Source: bundledDir}}
 	alias := filepath.Join(t.TempDir(), "alias")
 	if err := os.Symlink(repo, alias); err != nil {
 		t.Fatal(err)
@@ -448,16 +464,19 @@ func TestCheckOutputProtectsSources(t *testing.T) {
 		filepath.Dir(repo),
 		skillDir,
 		filepath.Join(skillDir, "dist", "claude-code"),
+		bundledDir,
+		filepath.Join(bundledDir, "dist", "claude-code"),
 		alias,
 		filepath.Join(alias, "hello", "dist", "claude-code"),
+		filepath.Join(alias, "servers", "dist", "claude-code"),
 	} {
 		t.Run(dst, func(t *testing.T) {
-			if err := checkOutput(dst, repo, skills, true); err == nil {
+			if err := checkOutput(dst, repo, skills, files, true); err == nil {
 				t.Fatalf("allowed unsafe output %s", dst)
 			}
 		})
 	}
-	if err := checkOutput(filepath.Join(repo, "dist", "claude-code"), repo, skills, true); err != nil {
+	if err := checkOutput(filepath.Join(repo, "dist", "claude-code"), repo, skills, files, true); err != nil {
 		t.Fatal(err)
 	}
 	if b, err := os.ReadFile(filepath.Join(skillDir, "SKILL.md")); err != nil || string(b) != "sentinel" {

@@ -55,7 +55,8 @@ func runValidate(cmd *cobra.Command, repo string, o validateOptions) error {
 		return err
 	}
 
-	skills, skillsErr := loadSkills(cmd, repo, cfg.ExcludeDirs(repo)...)
+	excludeDirs := cfg.ExcludeDirs(repo)
+	skills, skillsErr := loadSkills(cmd, repo, excludeDirs...)
 	mcp, mcpErr := plugin.LoadMCP(repo)
 	if mcpErr == nil && mcp != nil {
 		for _, p := range targets {
@@ -81,6 +82,10 @@ func runValidate(cmd *cobra.Command, repo string, o validateOptions) error {
 		return mcpErr
 	}
 
+	selectedSkills, err := selectSkills(skills, cfg.Skills)
+	if err != nil {
+		return err
+	}
 	if mcp.HasServers() {
 		for _, p := range targets {
 			if p.MCPFormat == "" {
@@ -88,7 +93,14 @@ func runValidate(cmd *cobra.Command, repo string, o validateOptions) error {
 			}
 		}
 	}
-	if err := checkComponents(repo, targets, len(skills), mcp); err != nil {
+	if err := checkComponents(repo, targets, len(selectedSkills), mcp); err != nil {
+		return err
+	}
+	files, err := prepareFiles(repo, cfg.Files, targets, skills, excludeDirs, "")
+	if err != nil {
+		return err
+	}
+	if err := checkMCPPaths(repo, mcp, targets, selectedSkills, files); err != nil {
 		return err
 	}
 
