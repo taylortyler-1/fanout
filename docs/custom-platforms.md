@@ -18,9 +18,9 @@ description: Package skills for another agent client
 skillsDir: skills
 ```
 
-The name must be kebab-case. `skillsDir` is a relative path inside the generated
-plugin and defaults to `skills`. To package a collection's root `mcp.json`, set
-`mcpFormat` to one of:
+The name must be kebab-case (`all` is reserved). `skillsDir` is a relative path
+inside the generated plugin and defaults to `skills`. To package a collection's
+root `mcp.json`, set `mcpFormat` to one of:
 
 - `agent-plugin` for portable Agent Plugins 1.0.0 `mcp.json`
 - `antigravity` for Antigravity `mcp_config.json`
@@ -30,8 +30,9 @@ plugin and defaults to `skills`. To package a collection's root `mcp.json`, set
 
 A custom Pi template must declare `./mcp.ts` in `pi.extensions` and include both
 files in the npm `files` list when `.HasMCP` is true. Leave `mcpFormat` unset
-for skills-only output. Don't put scaffold files or templates at generated MCP
-asset paths.
+for skills-only output (when a collection includes `mcp.json` servers, fanout
+skips them with a warning on stderr). Don't put scaffold files or templates at
+generated MCP asset paths.
 
 Build with:
 

@@ -184,11 +184,13 @@ fanout build ./my-skills -p all
   switch to a Streamable HTTP endpoint or leave `pi` out of that build.
 
 An MCP-only collection needs at least one server and must select only targets
-that support MCP. `fanout validate` checks both skills and `mcp.json` (and
-target-specific MCP compatibility when `platforms` is configured or `-p` is
-passed); `fanout build` checks MCP configuration for the selected targets.
-Fanout never starts or connects to these servers. Don't put credentials in the
-packaged file.
+that support MCP. When a selected target does not package MCP servers (such as a
+custom platform without `mcpFormat`), `fanout` skips `mcp.json` for that target
+with a warning on stderr (and fails if the target would receive no skills).
+`fanout validate` checks both skills and `mcp.json` against the selected targets
+(`-p` / `--platform-dir`, `platforms` in `fanout.yaml`, or `claude-code` by
+default), matching `fanout build`. Fanout never starts or connects to these
+servers. Don't put credentials in the packaged file.
 
 ## Use your skills
 
