@@ -98,7 +98,7 @@ func runBuild(cmd *cobra.Command, repo string, o buildOptions) error {
 		return err
 	}
 
-	mcpFiles, allowNoSkills, err := prepareMCP(repo, platforms)
+	mcp, mcpFiles, err := prepareMCP(cmd, repo, platforms)
 	if err != nil {
 		return err
 	}
@@ -111,11 +111,11 @@ func runBuild(cmd *cobra.Command, repo string, o buildOptions) error {
 	if err != nil {
 		return err
 	}
-	if len(allSkills) == 0 && !allowNoSkills {
-		return noSkillsError(repo)
-	}
 	skills, err := selectSkills(allSkills, orDefault(o.skills, cfg.Skills))
 	if err != nil {
+		return err
+	}
+	if err := checkComponents(repo, platforms, len(skills), mcp); err != nil {
 		return err
 	}
 
@@ -141,28 +141,30 @@ func runBuild(cmd *cobra.Command, repo string, o buildOptions) error {
 }
 
 // Prepare every conversion before publishing any platform's output.
-func prepareMCP(repo string, platforms []*platform.Platform) (map[string]plugin.MCPFiles, bool, error) {
-	if !slices.ContainsFunc(platforms, func(p *platform.Platform) bool { return p.MCPFormat != "" }) {
-		return nil, false, nil
-	}
+func prepareMCP(cmd *cobra.Command, repo string, platforms []*platform.Platform) (*plugin.MCP, map[string]plugin.MCPFiles, error) {
 	mcp, err := plugin.LoadMCP(repo)
 	if err != nil || mcp == nil {
-		return nil, false, err
+		return nil, nil, err
 	}
 	files := make(map[string]plugin.MCPFiles, len(platforms))
-	allowNoSkills := mcp.HasServers()
 	for _, p := range platforms {
 		if p.MCPFormat == "" {
-			allowNoSkills = false
 			continue
 		}
 		assets, err := mcp.FilesFor(p.MCPFormat)
 		if err != nil {
-			return nil, false, fmt.Errorf("%s: %w", p.Name, err)
+			return nil, nil, fmt.Errorf("%s: %w", p.Name, err)
 		}
 		files[p.Name] = assets
 	}
-	return files, allowNoSkills, nil
+	if mcp.HasServers() {
+		for _, p := range platforms {
+			if p.MCPFormat == "" {
+				warnSkipped(cmd, p.Name, mcp.ServerCount(), "MCP server(s)", "does not package MCP servers")
+			}
+		}
+	}
+	return mcp, files, nil
 }
 
 // tryCommands load a builtin platform's output for one session.

@@ -34,6 +34,16 @@ func execute(args ...string) (string, error) {
 	return out.String(), err
 }
 
+func executeSplit(args ...string) (string, string, error) {
+	cmd := NewRootCmd()
+	var stdout, stderr bytes.Buffer
+	cmd.SetOut(&stdout)
+	cmd.SetErr(&stderr)
+	cmd.SetArgs(args)
+	err := cmd.Execute()
+	return stdout.String(), stderr.String(), err
+}
+
 func TestCLIFlow(t *testing.T) {
 	repo := t.TempDir()
 	put(t, filepath.Join(repo, "hello", "SKILL.md"), "---\nname: hello\ndescription: Hello world\n---\nInstructions.\n")
@@ -359,14 +369,18 @@ func TestValidateMCP(t *testing.T) {
 		}
 	})
 
-	t.Run("portable cwd succeeds without platform filter and fails for claude-code", func(t *testing.T) {
+	t.Run("defaults to claude-code when no config or platform flag", func(t *testing.T) {
 		repo := t.TempDir()
 		put(t, filepath.Join(repo, "mcp.json"), `{"mcpServers":{"local":{"command":"server","cwd":"./sub"}}}`)
-		if _, err := execute("validate", repo); err != nil {
-			t.Fatalf("portable validate failed: %v", err)
+		if _, err := execute("validate", repo); err == nil || !strings.Contains(err.Error(), "Claude Code does not support cwd") {
+			t.Fatalf("expected Claude Code cwd error by default, got %v", err)
 		}
-		if _, err := execute("validate", repo, "-p", "claude-code"); err == nil || !strings.Contains(err.Error(), "Claude Code does not support cwd") {
-			t.Fatalf("expected Claude Code cwd error, got %v", err)
+		if _, err := execute("validate", repo, "-p", "antigravity"); err != nil {
+			t.Fatalf("validate with -p antigravity failed: %v", err)
+		}
+		put(t, filepath.Join(repo, "fanout.yaml"), "platforms: [antigravity]\n")
+		if _, err := execute("validate", repo); err != nil {
+			t.Fatalf("validate with configured antigravity failed: %v", err)
 		}
 		put(t, filepath.Join(repo, "fanout.yaml"), "platforms: [claude-code]\n")
 		if _, err := execute("validate", repo); err == nil || !strings.Contains(err.Error(), "Claude Code does not support cwd") {
@@ -374,6 +388,14 @@ func TestValidateMCP(t *testing.T) {
 		}
 		if _, err := execute("validate", repo, "-p", "antigravity,cursor,pi"); err != nil {
 			t.Fatalf("explicit platform override failed: %v", err)
+		}
+	})
+
+	t.Run("skills-only repo validates with no config", func(t *testing.T) {
+		repo := t.TempDir()
+		put(t, filepath.Join(repo, "hello", "SKILL.md"), "---\nname: hello\ndescription: Hello\n---\n")
+		if got, err := execute("validate", repo); err != nil || !strings.Contains(got, "hello") {
+			t.Fatalf("skills-only validate: %q, %v", got, err)
 		}
 	})
 
@@ -545,4 +567,120 @@ func TestInitScaffoldsBuildableRepo(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(repo, "fanout.yaml")); !os.IsNotExist(err) {
 		t.Fatal("init wrote files after refusing")
 	}
+}
+
+func TestMCPSkipWarning(t *testing.T) {
+	custom := t.TempDir()
+	put(t, filepath.Join(custom, "platform.yaml"), "name: my-client\n")
+	put(t, filepath.Join(custom, "files", "README.md"), "scaffold\n")
+
+	t.Run("warns on stderr when custom platform has no mcpFormat", func(t *testing.T) {
+		repo, out := t.TempDir(), t.TempDir()
+		put(t, filepath.Join(repo, "hello", "SKILL.md"), "---\nname: hello\ndescription: Hello\n---\n")
+		put(t, filepath.Join(repo, "mcp.json"), `{"mcpServers":{
+			"a":{"url":"https://example.com/a"},
+			"b":{"url":"https://example.com/b"}
+		}}`)
+		const wantWarn = "warning: my-client: skipping 2 MCP server(s); my-client does not package MCP servers"
+
+		stdout, stderr, err := executeSplit("validate", repo, "--platform-dir", custom)
+		if err != nil {
+			t.Fatalf("validate failed: %v", err)
+		}
+		if !strings.Contains(stderr, wantWarn) {
+			t.Fatalf("validate stderr missing warning:\n%s", stderr)
+		}
+		if strings.Contains(stdout, "warning:") {
+			t.Fatalf("validate wrote warning to stdout:\n%s", stdout)
+		}
+
+		stdout, stderr, err = executeSplit("build", repo, "--name", "demo", "--platform-dir", custom, "-o", out)
+		if err != nil {
+			t.Fatalf("build failed: %v", err)
+		}
+		if !strings.Contains(stderr, wantWarn) {
+			t.Fatalf("build stderr missing warning:\n%s", stderr)
+		}
+		if strings.Contains(stdout, "warning:") {
+			t.Fatalf("build wrote warning to stdout:\n%s", stdout)
+		}
+	})
+
+	t.Run("no warning when mcp.json is absent or empty", func(t *testing.T) {
+		repo, out := t.TempDir(), t.TempDir()
+		put(t, filepath.Join(repo, "hello", "SKILL.md"), "---\nname: hello\ndescription: Hello\n---\n")
+
+		_, stderr, err := executeSplit("validate", repo, "--platform-dir", custom)
+		if err != nil || stderr != "" {
+			t.Fatalf("absent mcp.json validate: stderr=%q, err=%v", stderr, err)
+		}
+		_, stderr, err = executeSplit("build", repo, "--name", "demo", "--platform-dir", custom, "-o", out)
+		if err != nil || stderr != "" {
+			t.Fatalf("absent mcp.json build: stderr=%q, err=%v", stderr, err)
+		}
+
+		put(t, filepath.Join(repo, "mcp.json"), `{"mcpServers":{}}`)
+		_, stderr, err = executeSplit("validate", repo, "--platform-dir", custom)
+		if err != nil || stderr != "" {
+			t.Fatalf("empty mcp.json validate: stderr=%q, err=%v", stderr, err)
+		}
+		_, stderr, err = executeSplit("build", repo, "--name", "demo", "--platform-dir", custom, "-o", out, "--force")
+		if err != nil || stderr != "" {
+			t.Fatalf("empty mcp.json build: stderr=%q, err=%v", stderr, err)
+		}
+	})
+
+	t.Run("no warning for builtin platforms", func(t *testing.T) {
+		repo, out := t.TempDir(), t.TempDir()
+		put(t, filepath.Join(repo, "hello", "SKILL.md"), "---\nname: hello\ndescription: Hello\n---\n")
+		put(t, filepath.Join(repo, "mcp.json"), `{"mcpServers":{"docs":{"url":"https://example.com/mcp"}}}`)
+
+		_, stderr, err := executeSplit("validate", repo, "-p", "all")
+		if err != nil || stderr != "" {
+			t.Fatalf("builtins validate: stderr=%q, err=%v", stderr, err)
+		}
+		_, stderr, err = executeSplit("build", repo, "--name", "demo", "-p", "all", "-o", out)
+		if err != nil || stderr != "" {
+			t.Fatalf("builtins build: stderr=%q, err=%v", stderr, err)
+		}
+	})
+}
+
+func TestEmptyCollectionRule(t *testing.T) {
+	custom := t.TempDir()
+	put(t, filepath.Join(custom, "platform.yaml"), "name: my-client\n")
+	put(t, filepath.Join(custom, "files", "README.md"), "scaffold\n")
+
+	t.Run("mcp-only with non-MCP target fails in build and validate", func(t *testing.T) {
+		repo, out := t.TempDir(), t.TempDir()
+		put(t, filepath.Join(repo, "mcp.json"), `{"mcpServers":{"docs":{"url":"https://example.com/mcp"}}}`)
+
+		if _, err := execute("validate", repo, "--platform-dir", custom); err == nil || !strings.Contains(err.Error(), "my-client") {
+			t.Fatalf("expected non-MCP target error in validate, got %v", err)
+		}
+		if _, err := execute("build", repo, "--name", "demo", "-p", "claude-code", "--platform-dir", custom, "-o", out); err == nil || !strings.Contains(err.Error(), "my-client") {
+			t.Fatalf("expected non-MCP target error in build, got %v", err)
+		}
+		if entries, err := os.ReadDir(out); err != nil || len(entries) != 0 {
+			t.Fatalf("build wrote output despite empty-target error: %v, %v", entries, err)
+		}
+	})
+
+	t.Run("empty mcpServers without skills fails in build", func(t *testing.T) {
+		repo, out := t.TempDir(), t.TempDir()
+		put(t, filepath.Join(repo, "mcp.json"), `{"mcpServers":{}}`)
+		if _, err := execute("build", repo, "--name", "demo", "-o", out); err == nil || !strings.Contains(err.Error(), "at least one server") {
+			t.Fatalf("expected empty mcpServers error in build, got %v", err)
+		}
+	})
+
+	t.Run("no skills and no mcp fails in build and validate", func(t *testing.T) {
+		repo, out := t.TempDir(), t.TempDir()
+		if _, err := execute("validate", repo); err == nil || !strings.Contains(err.Error(), "no skills found") {
+			t.Fatalf("expected no skills error in validate, got %v", err)
+		}
+		if _, err := execute("build", repo, "--name", "demo", "-o", out); err == nil || !strings.Contains(err.Error(), "no skills found") {
+			t.Fatalf("expected no skills error in build, got %v", err)
+		}
+	})
 }

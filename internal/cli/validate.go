@@ -3,12 +3,10 @@ package cli
 import (
 	"fmt"
 	"path/filepath"
-	"slices"
 
 	"github.com/spf13/cobra"
 
 	"github.com/taylortyler-1/fanout/internal/config"
-	"github.com/taylortyler-1/fanout/internal/platform"
 	"github.com/taylortyler-1/fanout/internal/plugin"
 )
 
@@ -24,9 +22,9 @@ func newValidateCmd() *cobra.Command {
 		Use:   "validate [skills-repo]",
 		Short: "Validate skills and mcp.json in a repo",
 		Long: `Validate checks every SKILL.md under the repo against the Agent Skills spec
-and validates an optional root mcp.json. When platforms are configured in
-fanout.yaml or selected with --platform / --platform-dir, MCP servers are also
-checked for compatibility with those targets.`,
+and validates an optional root mcp.json for compatibility with the selected
+targets (from --platform / --platform-dir, fanout.yaml, or claude-code by
+default).`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			repo := "."
@@ -38,7 +36,7 @@ checked for compatibility with those targets.`,
 	}
 	f := cmd.Flags()
 	f.StringVarP(&o.configPath, "config", "c", "", "config file (default <skills-repo>/fanout.yaml if present)")
-	f.StringSliceVarP(&o.platforms, "platform", "p", nil, `target platform to check MCP compatibility against, repeatable or comma-separated; "all" for every builtin (default from config if set)`)
+	f.StringSliceVarP(&o.platforms, "platform", "p", nil, `target platform to check compatibility against, repeatable or comma-separated; "all" for every builtin (default from config, else claude-code)`)
 	f.StringSliceVar(&o.platformDirs, "platform-dir", nil, "custom platform definition directory, repeatable")
 	return cmd
 }
@@ -52,13 +50,9 @@ func runValidate(cmd *cobra.Command, repo string, o validateOptions) error {
 	if err != nil {
 		return err
 	}
-	var targets []*platform.Platform
-	selectedNames := orDefault(o.platforms, cfg.Platforms)
-	if len(selectedNames) > 0 || len(o.platformDirs) > 0 {
-		targets, err = resolvePlatforms(selectedNames, o.platformDirs)
-		if err != nil {
-			return err
-		}
+	targets, err := resolvePlatforms(orDefault(o.platforms, cfg.Platforms), o.platformDirs)
+	if err != nil {
+		return err
 	}
 
 	skills, skillsErr := loadSkills(cmd, repo, cfg.ExcludeDirs(repo)...)
@@ -87,16 +81,15 @@ func runValidate(cmd *cobra.Command, repo string, o validateOptions) error {
 		return mcpErr
 	}
 
-	if len(skills) == 0 {
-		if mcp == nil {
-			return noSkillsError(repo)
+	if mcp.HasServers() {
+		for _, p := range targets {
+			if p.MCPFormat == "" {
+				warnSkipped(cmd, p.Name, mcp.ServerCount(), "MCP server(s)", "does not package MCP servers")
+			}
 		}
-		if !mcp.HasServers() {
-			return fmt.Errorf("%s: mcpServers must contain at least one server when no skills are present", mcpRel)
-		}
-		if len(targets) > 0 && slices.ContainsFunc(targets, func(p *platform.Platform) bool { return p.MCPFormat == "" }) {
-			return noSkillsError(repo)
-		}
+	}
+	if err := checkComponents(repo, targets, len(skills), mcp); err != nil {
+		return err
 	}
 
 	for _, s := range skills {
