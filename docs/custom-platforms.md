@@ -29,7 +29,8 @@ root `mcp.json`, set `mcpFormat` to one of:
 - `pi` for `mcp.json` plus `mcp.ts`
 
 A custom Pi template must declare `./mcp.ts` in `pi.extensions` and include both
-files in the npm `files` list when `.HasMCP` is true. Leave `mcpFormat` unset
+files in the npm `files` list when `.HasMCP` is true, and should append `.Files`
+to `"files"` so `npm publish` includes bundled files. Leave `mcpFormat` unset
 for skills-only output (when a collection includes `mcp.json` servers, fanout
 skips them with a warning on stderr). Don't put scaffold files or templates at
 generated MCP asset paths.
@@ -52,6 +53,7 @@ Templates receive:
 | `.Skills` | Selected skills, including `.Name`, `.Description`, `.License`, `.Metadata` |
 | `.Platform` | The platform descriptor |
 | `.SkillsDir` | The destination directory for skills |
+| `.Files` | Bundled file and directory paths from `fanout.yaml` `files` |
 | `.HasMCP` | Whether the build adds MCP assets for this platform |
 
 The `json` function serializes a value safely for JSON. `join` joins strings.
@@ -65,7 +67,8 @@ For example:
 ```
 
 Selected skill directories are copied into `<skillsDir>/<skill-name>` after the
-scaffold is rendered. Custom templates are trusted input, not a sandbox.
+scaffold is rendered, followed by any `files` entries from `fanout.yaml` and
+then generated MCP assets. Custom templates are trusted input, not a sandbox.
 
 For complete examples, see the
 [builtin platforms](../internal/platform/platforms). To customize Claude output

@@ -187,6 +187,10 @@ An MCP-only collection needs at least one server and must select only targets
 that support MCP. When a selected target does not package MCP servers (such as a
 custom platform without `mcpFormat`), `fanout` skips `mcp.json` for that target
 with a warning on stderr (and fails if the target would receive no skills).
+If a stdio server references a local `./` command or `cwd`, or any
+`${PLUGIN_ROOT}/<path>` in `cwd`, `args`, or `env`, that path must exist in the
+output—either via `files` in `fanout.yaml` or inside a selected skill—otherwise
+`validate` and `build` fail (`${PLUGIN_DATA}` paths are not checked).
 `fanout validate` checks both skills and `mcp.json` against the selected targets
 (`-p` / `--platform-dir`, `platforms` in `fanout.yaml`, or `claude-code` by
 default), matching `fanout build`. Fanout never starts or connects to these
@@ -290,7 +294,14 @@ keywords: [docs]
 platforms: [agent-plugin, antigravity, claude-code, cursor, pi]   # default: [claude-code]
 skills: [explain-code]         # default: all discovered skills
 exclude: [dist, examples]      # default: [dist]
+files: [servers/docs, bin/my-mcp]  # optional paths copied into every plugin root
 ```
+
+`files` entries are slash-separated paths relative to the collection root and
+are copied to the same relative path in every built plugin (preserving file
+modes such as `0755`, and listed in Pi's `package.json` `"files"`). Entries
+cannot overlap skills, excluded or output directories, or a target's generated
+scaffold and MCP paths.
 
 Without a config, the plugin name comes from the repository directory and its
 version defaults to `0.1.0`. Set a description and author to avoid Claude's
@@ -317,8 +328,11 @@ Use `fanout build --help` for all options. For another agent client, see
 - Hidden directories, `node_modules`, and excluded directories are skipped when
   discovering skills. Skills cannot be nested inside another skill.
 - Symlinks are followed and copied as real files, making output self-contained.
-  Broken links inside a skill fail the build. Only build trusted repositories:
-  symlinks can include files from outside the collection.
+  Broken links inside a skill or bundled directory fail the build. Only build
+  trusted repositories: symlinks can include files from outside the collection.
+  Because symlinks are flattened into real files, avoid bundling a symlinked
+  `node_modules` directory (e.g. `node_modules/.bin` or pnpm layouts); bundle a
+  built single-file server or binary instead.
 - Non-empty output directories require `--force`. Do not store source skills or
   files you want to keep in generated output.
 - Rendering and copying complete before replacing each platform's previous
