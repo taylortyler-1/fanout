@@ -3,6 +3,7 @@ package plugin
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -100,4 +101,48 @@ func TestLoadMCPAndFormats(t *testing.T) {
 			}
 		}
 	})
+}
+
+func TestMCPLocalRefs(t *testing.T) {
+	dir := t.TempDir()
+	writeTestFile(t, filepath.Join(dir, MCPFileName), `{"mcpServers":{
+		"a":{
+			"command":"./bin/server",
+			"cwd":"./work",
+			"args":["--config=${PLUGIN_ROOT}/cfg.json","${PLUGIN_DATA}/ignored","${PLUGIN_ROOT}/a:${PLUGIN_ROOT}/b"],
+			"env":{"DATA":"${PLUGIN_DATA}/db","FILE":"${PLUGIN_ROOT}/env.txt"}
+		},
+		"b":{
+			"command":"npx",
+			"cwd":"."
+		},
+		"c":{
+			"command":"node",
+			"cwd":"${PLUGIN_ROOT}/sub"
+		},
+		"d":{
+			"command":"node",
+			"cwd":"${PLUGIN_ROOT}"
+		},
+		"remote":{
+			"url":"https://example.com/mcp"
+		}
+	}}`, 0o644)
+	m, err := LoadMCP(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := m.LocalRefs()
+	want := []MCPLocalRef{
+		{Server: "a", Raw: "./bin/server", Rel: "bin/server"},
+		{Server: "a", Raw: "./work", Rel: "work"},
+		{Server: "a", Raw: "${PLUGIN_ROOT}/cfg.json", Rel: "cfg.json"},
+		{Server: "a", Raw: "${PLUGIN_ROOT}/a", Rel: "a"},
+		{Server: "a", Raw: "${PLUGIN_ROOT}/b", Rel: "b"},
+		{Server: "a", Raw: "${PLUGIN_ROOT}/env.txt", Rel: "env.txt"},
+		{Server: "c", Raw: "${PLUGIN_ROOT}/sub", Rel: "sub"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("LocalRefs():\ngot:  %+v\nwant: %+v", got, want)
+	}
 }

@@ -182,6 +182,99 @@ func (m *MCP) ServerCount() int {
 	return len(m.servers)
 }
 
+// MCPLocalRef is a plugin-relative path referenced by a stdio MCP server.
+type MCPLocalRef struct {
+	Server string
+	Raw    string
+	Rel    string
+}
+
+// LocalRefs returns every plugin-relative path referenced by stdio servers in
+// command (./...), cwd (./... or ${PLUGIN_ROOT}/...), and args or env
+// (${PLUGIN_ROOT}/...). ${PLUGIN_DATA} references are never included.
+func (m *MCP) LocalRefs() []MCPLocalRef {
+	if !m.HasServers() {
+		return nil
+	}
+	var refs []MCPLocalRef
+	for _, name := range slices.Sorted(maps.Keys(m.servers)) {
+		s := m.servers[name]
+		if s.Type != "stdio" {
+			continue
+		}
+		if after, ok := strings.CutPrefix(s.Command, "./"); ok {
+			refs = append(refs, MCPLocalRef{
+				Server: name,
+				Raw:    s.Command,
+				Rel:    path.Clean(after),
+			})
+		}
+		for _, prefix := range []string{"./", "${PLUGIN_ROOT}/"} {
+			if after, ok := strings.CutPrefix(s.Cwd, prefix); ok {
+				clean := path.Clean(after)
+				if clean != "." {
+					refs = append(refs, MCPLocalRef{
+						Server: name,
+						Raw:    s.Cwd,
+						Rel:    clean,
+					})
+				}
+				break
+			}
+		}
+		for _, arg := range s.Args {
+			for _, rawRel := range extractPluginRootRefs(arg) {
+				clean := path.Clean(rawRel)
+				if clean != "." {
+					refs = append(refs, MCPLocalRef{
+						Server: name,
+						Raw:    "${PLUGIN_ROOT}/" + rawRel,
+						Rel:    clean,
+					})
+				}
+			}
+		}
+		for _, key := range slices.Sorted(maps.Keys(s.Env)) {
+			for _, rawRel := range extractPluginRootRefs(s.Env[key]) {
+				clean := path.Clean(rawRel)
+				if clean != "." {
+					refs = append(refs, MCPLocalRef{
+						Server: name,
+						Raw:    "${PLUGIN_ROOT}/" + rawRel,
+						Rel:    clean,
+					})
+				}
+			}
+		}
+	}
+	return refs
+}
+
+func extractPluginRootRefs(val string) []string {
+	const prefix = "${PLUGIN_ROOT}/"
+	var out []string
+	for i := 0; i < len(val); {
+		idx := strings.Index(val[i:], prefix)
+		if idx < 0 {
+			break
+		}
+		start := i + idx + len(prefix)
+		end := start
+		for end < len(val) && isPluginRootPathChar(val[end]) {
+			end++
+		}
+		if end > start {
+			out = append(out, val[start:end])
+		}
+		i = end
+	}
+	return out
+}
+
+func isPluginRootPathChar(c byte) bool {
+	return c > ' ' && !strings.ContainsRune("\"'`:;,()[]{}$\\", rune(c))
+}
+
 // MCPFiles holds the configuration and any loader required by a platform.
 // A nil slice means no MCP artifacts should be written.
 type MCPFiles []mcpFile
