@@ -27,6 +27,9 @@ type Config struct {
 	// Exclude lists directories, relative to the repo, that are not searched
 	// for skills. Nil means DefaultExclude.
 	Exclude []string `yaml:"exclude"`
+	// Files lists paths, relative to the repo root, to copy into every built
+	// plugin root.
+	Files []string `yaml:"files"`
 }
 
 // DefaultExclude keeps fanout's default output directory out of discovery.

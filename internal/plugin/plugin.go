@@ -54,12 +54,27 @@ func (m Metadata) Validate() error {
 	return nil
 }
 
+// BundledFile is a validated file or directory copied into the plugin root.
+type BundledFile struct {
+	// Rel is the clean slash-separated path relative to the plugin root.
+	Rel string
+	// Source is the absolute path on disk.
+	Source string
+}
+
+// Assets holds optional collection components prepared for one platform.
+type Assets struct {
+	MCP   MCPFiles
+	Files []BundledFile
+}
+
 // Data is the value passed to every template.
 type Data struct {
 	Plugin    Metadata
 	Platform  *platform.Platform
 	Skills    []*skill.Skill
 	SkillsDir string
+	Files     []string
 	HasMCP    bool
 }
 
@@ -73,15 +88,31 @@ var funcs = template.FuncMap{
 
 // Build writes the plugin for p into outDir, which must not exist or be empty.
 func Build(p *platform.Platform, meta Metadata, skills []*skill.Skill, outDir string) error {
-	return BuildWithMCP(p, meta, skills, nil, outDir)
+	return BuildWithAssets(p, meta, skills, Assets{}, outDir)
 }
 
 // BuildWithMCP writes the scaffold, skills, and prepared MCP assets.
 func BuildWithMCP(p *platform.Platform, meta Metadata, skills []*skill.Skill, mcp MCPFiles, outDir string) error {
+	return BuildWithAssets(p, meta, skills, Assets{MCP: mcp}, outDir)
+}
+
+// BuildWithAssets writes the scaffold, skills, bundled files, and prepared MCP assets.
+func BuildWithAssets(p *platform.Platform, meta Metadata, skills []*skill.Skill, assets Assets, outDir string) error {
 	if err := meta.Validate(); err != nil {
 		return err
 	}
-	data := Data{Plugin: meta, Platform: p, Skills: skills, SkillsDir: p.SkillsDir, HasMCP: len(mcp) > 0}
+	fileRels := make([]string, len(assets.Files))
+	for i, f := range assets.Files {
+		fileRels[i] = f.Rel
+	}
+	data := Data{
+		Plugin:    meta,
+		Platform:  p,
+		Skills:    skills,
+		SkillsDir: p.SkillsDir,
+		Files:     fileRels,
+		HasMCP:    len(assets.MCP) > 0,
+	}
 	if err := os.MkdirAll(outDir, 0o755); err != nil {
 		return err
 	}
@@ -115,10 +146,41 @@ func BuildWithMCP(p *platform.Platform, meta Metadata, skills []*skill.Skill, mc
 			return fmt.Errorf("copy skill %s: %w", s.Name, err)
 		}
 	}
-	if err := mcp.write(outDir); err != nil {
+	for _, f := range assets.Files {
+		dst := filepath.Join(outDir, filepath.FromSlash(f.Rel))
+		if err := copyBundled(f.Source, dst); err != nil {
+			return fmt.Errorf("copy bundled file %s: %w", f.Rel, err)
+		}
+	}
+	if err := assets.MCP.write(outDir); err != nil {
 		return fmt.Errorf("%s: write MCP assets: %w", p.Name, err)
 	}
 	return nil
+}
+
+func copyBundled(src, dst string) error {
+	info, err := os.Stat(src)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("%s: broken symlink or missing file", src)
+		}
+		return err
+	}
+	if info.IsDir() {
+		return copyDir(src, dst)
+	}
+	if !info.Mode().IsRegular() {
+		return fmt.Errorf("%s: must be a regular file or directory", src)
+	}
+	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		return err
+	}
+	f, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = f.Close() }()
+	return writeFile(dst, f, info.Mode().Perm())
 }
 
 func render(fsys fs.FS, name string, data Data) ([]byte, error) {

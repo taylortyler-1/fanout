@@ -25,7 +25,7 @@
   "license": {{ json . }},
 {{- end }}
   "keywords": ["pi-package"{{ range .Plugin.Keywords }}{{ if ne . "pi-package" }}, {{ json . }}{{ end }}{{ end }}],
-  "files": [{{ json .SkillsDir }}, "README.md"{{ if .HasMCP }}, "mcp.json", "mcp.ts"{{ end }}],
+  "files": [{{ json .SkillsDir }}, "README.md"{{ if .HasMCP }}, "mcp.json", "mcp.ts"{{ end }}{{ range .Files }}, {{ json . }}{{ end }}],
 {{- if .HasMCP }}
   "peerDependencies": { "@earendil-works/pi-coding-agent": "*" },
 {{- end }}

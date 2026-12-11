@@ -20,7 +20,7 @@ func TestLoad(t *testing.T) {
 		name, yaml string
 		wantErr    bool
 	}{
-		{"valid", "name: demo\nversion: 1.2.3\nexclude: []\n", false},
+		{"valid", "name: demo\nversion: 1.2.3\nexclude: []\nfiles: [bin, servers/docs]\n", false},
 		{"unknown field", "naem: demo\n", true},
 		{"invalid YAML", "name: [\n", true},
 		{"empty", "", false},
@@ -33,7 +33,7 @@ func TestLoad(t *testing.T) {
 			if (err != nil) != tc.wantErr {
 				t.Fatalf("Load: %+v, %v", cfg, err)
 			}
-			if tc.name == "valid" && (cfg.Name != "demo" || len(cfg.ExcludeDirs(repo)) != 0) {
+			if tc.name == "valid" && (cfg.Name != "demo" || len(cfg.ExcludeDirs(repo)) != 0 || len(cfg.Files) != 2 || cfg.Files[0] != "bin" || cfg.Files[1] != "servers/docs") {
 				t.Fatalf("unexpected config: %+v", cfg)
 			}
 		})
