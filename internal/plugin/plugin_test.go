@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"testing/fstest"
 
@@ -524,5 +525,64 @@ func TestMetadataValidate(t *testing.T) {
 	}
 	if err := (Metadata{Name: "ok"}).Validate(); err == nil {
 		t.Error("expected version error")
+	}
+}
+
+func TestReservedPathsMatchBuildOutput(t *testing.T) {
+	ps, err := platform.Builtin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo := t.TempDir()
+	writeTestFile(t, filepath.Join(repo, MCPFileName), `{"mcpServers":{"docs":{"url":"https://example.com/mcp"}}}`, 0o644)
+	mcp, err := LoadMCP(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := testSkill(t)
+	meta := Metadata{Name: "demo", Version: "1.0.0"}
+
+	for _, p := range ps {
+		t.Run(p.Name, func(t *testing.T) {
+			mcpFiles, err := mcp.FilesFor(p.MCPFormat)
+			if err != nil {
+				t.Fatal(err)
+			}
+			out := t.TempDir()
+			if err := BuildWithMCP(p, meta, []*skill.Skill{s}, mcpFiles, out); err != nil {
+				t.Fatal(err)
+			}
+			var actual []string
+			err = filepath.WalkDir(out, func(path string, d fs.DirEntry, err error) error {
+				if err != nil {
+					return err
+				}
+				if path == out {
+					return nil
+				}
+				rel, err := filepath.Rel(out, path)
+				if err != nil {
+					return err
+				}
+				rel = filepath.ToSlash(rel)
+				actual = append(actual, rel)
+				if d.IsDir() && rel == p.SkillsDir {
+					return fs.SkipDir
+				}
+				return nil
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			slices.Sort(actual)
+
+			got, err := p.ReservedPaths()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(got, actual) {
+				t.Fatalf("ReservedPaths() = %v, build output = %v", got, actual)
+			}
+		})
 	}
 }

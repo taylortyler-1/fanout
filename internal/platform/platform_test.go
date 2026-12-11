@@ -1,12 +1,26 @@
 package platform
 
 import (
+	"slices"
 	"testing"
 	"testing/fstest"
 )
 
+func TestValidPluginPath(t *testing.T) {
+	for _, p := range []string{"skills", "a/b", ".claude-plugin/icon.png"} {
+		if !validPluginPath(p) {
+			t.Errorf("validPluginPath(%q) = false, want true", p)
+		}
+	}
+	for _, p := range []string{"../x", "/abs", `a\b`, "C:x", ".", "", "./skills", "a/./b", "a/"} {
+		if validPluginPath(p) {
+			t.Errorf("validPluginPath(%q) = true, want false", p)
+		}
+	}
+}
+
 func TestLoadPaths(t *testing.T) {
-	for _, name := range []string{"../escape", "..", "/absolute", `a\b`, "C:drive", "", "Not-Kebab"} {
+	for _, name := range []string{"../escape", "..", "/absolute", `a\b`, "C:drive", "", "Not-Kebab", "all"} {
 		t.Run(name, func(t *testing.T) {
 			_, err := Load(fstest.MapFS{"platform.yaml": {Data: []byte("name: '" + name + "'\n")}})
 			if err == nil {
@@ -14,7 +28,7 @@ func TestLoadPaths(t *testing.T) {
 			}
 		})
 	}
-	for _, dir := range []string{"../escape", "/absolute", `a\..\escape`, "C:/escape"} {
+	for _, dir := range []string{"../escape", "/absolute", `a\..\escape`, "C:/escape", "."} {
 		t.Run(dir, func(t *testing.T) {
 			_, err := Load(fstest.MapFS{"platform.yaml": {Data: []byte("name: safe\nskillsDir: '" + dir + "'\n")}})
 			if err == nil {
@@ -40,5 +54,25 @@ func TestBuiltin(t *testing.T) {
 	}
 	if _, err := Lookup("missing"); err == nil {
 		t.Fatal("expected unknown platform error")
+	}
+}
+
+func TestReservedPathsCustomPlatform(t *testing.T) {
+	p, err := Load(fstest.MapFS{
+		"platform.yaml":            {Data: []byte("name: custom\nskillsDir: custom-skills\nmcpFormat: claude-code\n")},
+		"files/manifest.json.tmpl": {Data: []byte(`{}`)},
+		"files/extra/notice.txt":   {Data: []byte("hi")},
+		"files/README.md.tmpl":     {Data: []byte("# hi\n")},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := p.ReservedPaths()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{".mcp.json", "README.md", "custom-skills", "extra", "extra/notice.txt", "manifest.json"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("ReservedPaths() = %v, want %v", got, want)
 	}
 }
