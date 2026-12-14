@@ -35,7 +35,7 @@ func TestBundledFilesCopyAndPiManifest(t *testing.T) {
 		t.Fatalf("build failed: %v", err)
 	}
 
-	for _, p := range []string{"agent-plugin", "antigravity", "claude-code", "cursor", "pi"} {
+	for _, p := range []string{"agent-plugin", "antigravity", "claude-code", "copilot", "cursor", "pi"} {
 		srvPath := filepath.Join(out, p, "bin", "server")
 		info, err := os.Stat(srvPath)
 		if err != nil {

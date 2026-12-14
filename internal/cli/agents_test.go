@@ -19,6 +19,8 @@ fanout:
     model: opus
   cursor:
     readonly: true
+  copilot:
+    model: gpt-5
 ---
 
 You are a code reviewer.
@@ -72,7 +74,14 @@ You are a code reviewer.
 	if !strings.Contains(string(agyAgent), "name: code-reviewer") {
 		t.Fatalf("unexpected antigravity agent:\n%s", agyAgent)
 	}
-	for _, plat := range []string{"claude-code", "cursor", "antigravity"} {
+	copilotAgent, err := os.ReadFile(filepath.Join(dist, "copilot", "com.github.copilot", "agents", "code-reviewer.agent.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(copilotAgent), "model: gpt-5") || strings.Contains(string(copilotAgent), "readonly:") || strings.Contains(string(copilotAgent), "fanout:") {
+		t.Fatalf("unexpected copilot agent:\n%s", copilotAgent)
+	}
+	for _, plat := range []string{"claude-code", "copilot", "cursor", "antigravity"} {
 		readme, err := os.ReadFile(filepath.Join(dist, plat, "README.md"))
 		if err != nil {
 			t.Fatal(err)

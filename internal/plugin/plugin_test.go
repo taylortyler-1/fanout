@@ -578,9 +578,11 @@ func TestReservedPathsMatchBuildOutput(t *testing.T) {
 					return err
 				}
 				rel = filepath.ToSlash(rel)
-				// Intermediate directories created solely for iconPath are not reserved
-				// so bundled files can share the same parent directory (e.g. assets/).
-				if d.IsDir() && p.IconPath != "" && strings.HasPrefix(p.IconPath, rel+"/") && !slices.Contains(got, rel) {
+				// Intermediate directories created solely for iconPath or agentsDir are not reserved
+				// so bundled files can share the same parent directory (e.g. assets/, com.github.copilot/).
+				if d.IsDir() && !slices.Contains(got, rel) &&
+					((p.IconPath != "" && strings.HasPrefix(p.IconPath, rel+"/")) ||
+						(p.AgentsDir != "" && strings.HasPrefix(p.AgentsDir, rel+"/"))) {
 					return nil
 				}
 				actual = append(actual, rel)

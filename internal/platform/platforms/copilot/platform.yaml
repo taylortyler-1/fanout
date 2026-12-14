@@ -1,0 +1,6 @@
+name: copilot
+description: VS Code and GitHub Copilot plugin with skills, agents, and mcp.json
+skillsDir: skills
+agentsDir: com.github.copilot/agents
+agentsExt: .agent.md
+mcpFormat: agent-plugin

@@ -19,10 +19,11 @@ skillsDir: skills
 ```
 
 The name must be kebab-case (`all` is reserved). `skillsDir` is a relative path
-inside the generated plugin and defaults to `skills`. Set `agentsDir` to a
-plugin-relative directory (not overlapping `skillsDir`) if the platform
-packages subagents (`agents/*.md`), and optionally `agentsIgnoredFields` to
-reject known no-op fields in `fanout.<platform>` overrides. Set `iconPath` to a
+inside the generated plugin and defaults to `skills`. Set `agentsDir` to a plugin-relative directory (not overlapping `skillsDir`) if
+the platform packages subagents (`agents/*.md`), optionally `agentsExt` for the
+output filename extension (default `.md`, e.g. `.agent.md` for `copilot`), and
+optionally `agentsIgnoredFields` to reject known no-op fields in
+`fanout.<platform>` overrides. Set `iconPath` to a
 plugin-relative destination path (not overlapping `skillsDir` or `agentsDir`)
 if the platform accepts a collection `icon` from `fanout.yaml`. To package a
 collection's root `mcp.json`, set `mcpFormat` to one of:

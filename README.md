@@ -4,9 +4,10 @@
 
 # fanout
 
-Build Codex, Antigravity, Claude Code, and Cursor plugins and Pi packages from
-the same collection of [Agent Skills](https://agentskills.io) and MCP servers.
-Fanout validates your skills and `mcp.json`, copies their files, and adds the
+Build Codex, Antigravity, Claude Code, VS Code / GitHub Copilot, and Cursor
+plugins and Pi packages from the same collection of
+[Agent Skills](https://agentskills.io), subagents, and MCP servers. Fanout
+validates your skills, agents, and `mcp.json`, copies their files, and adds the
 manifests each client needs.
 
 ```sh
@@ -92,6 +93,7 @@ fanout build my-skills --watch
 | `agent-plugin` (Codex) | Yes | — | Yes (`mcp.json`) | Yes | — |
 | `antigravity` | Yes | Yes (`agents/`) | Yes (`mcp_config.json`, no SSE) | Yes | Yes (`assets/logo.png`) |
 | `claude-code` | Yes | Yes (`agents/`) | Yes (`.mcp.json`, no `cwd`) | Yes | Yes (`.claude-plugin/icon.png`) |
+| `copilot` (VS Code / Copilot) | Yes | Yes (`com.github.copilot/agents/*.agent.md`) | Yes (`mcp.json`) | Yes | — |
 | `cursor` | Yes | Yes (`agents/`) | Yes (`.mcp.json`, no `${PLUGIN_DATA}`) | Yes | Yes (`assets/logo.png`) |
 | `pi` | Yes | — | Yes (`mcp.json` + `mcp.ts`, no SSE) | Yes | — |
 
@@ -145,6 +147,7 @@ dist/
   agent-plugin/       # portable plugin for Codex and other compatible clients
   antigravity/        # plugin.json + skills + optional mcp_config.json
   claude-code/        # plugin + single-plugin marketplace + default fan icon
+  copilot/            # Agent Plugins 1.0.0 + com.github.copilot/agents/*.agent.md
   cursor/             # .cursor-plugin/plugin.json + skills + optional .mcp.json
   pi/                 # package.json + explicit Pi skills manifest
 ```
@@ -178,11 +181,12 @@ fanout:
 You are a thorough code reviewer...
 ```
 
-- **Claude Code**, **Cursor**, and **Antigravity** receive `agents/<name>.md`
-  with the portable core (`name`, `description`, body) plus only that
-  platform's override fields (the `fanout:` block is stripped). Known no-op
-  fields (such as `hooks`, `mcpServers`, and `permissionMode` on `claude-code`)
-  are rejected early.
+- **Claude Code**, **Cursor**, **Antigravity**, and **VS Code / GitHub Copilot**
+  receive subagent files (`agents/<name>.md`, or
+  `com.github.copilot/agents/<name>.agent.md` for `copilot`) with the portable
+  core (`name`, `description`, body) plus only that platform's override fields
+  (the `fanout:` block is stripped). Known no-op fields (such as `hooks`,
+  `mcpServers`, and `permissionMode` on `claude-code`) are rejected early.
 - **Codex (`agent-plugin`)** and **Pi** skip subagents with a warning on stderr
   (failing only if a target would receive no skills, MCP servers, or agents).
 - Filter subagents with `agents: [code-reviewer]` in `fanout.yaml` or `--agent`
@@ -266,6 +270,13 @@ Build with `-p antigravity` and install globally, into a workspace
 agy plugin install ./dist/antigravity
 ```
 
+### VS Code / GitHub Copilot
+
+Build with `-p copilot` and point VS Code's `chat.plugins.paths` setting at
+`./dist/copilot` (or run **Chat: Install Plugin from Source** in the Command
+Palette). For GitHub Copilot CLI, publish the generated directory to a Git repo
+and run `copilot plugin install <owner>/<repo>`.
+
 ### Cursor
 
 Build with `-p cursor` and copy the generated plugin into Cursor's local plugins
@@ -342,7 +353,7 @@ repository: https://github.com/you/my-skills
 license: MIT
 keywords: [docs]
 icon: ./icon.png                   # optional square PNG (512-2048 px, <= 2 MB)
-platforms: [agent-plugin, antigravity, claude-code, cursor, pi]   # default: [claude-code]
+platforms: [agent-plugin, antigravity, claude-code, copilot, cursor, pi]   # default: [claude-code]
 skills: [explain-code]         # default: all discovered skills
 exclude: [dist, examples]      # default: [dist]
 files: [servers/docs, bin/my-mcp]  # optional paths copied into every plugin root

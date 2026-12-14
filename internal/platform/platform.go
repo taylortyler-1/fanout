@@ -65,6 +65,9 @@ type Platform struct {
 	// AgentsDir is where subagent Markdown files are written, relative to the
 	// plugin root. Empty means the platform does not package subagents.
 	AgentsDir string `yaml:"agentsDir"`
+	// AgentsExt is the filename extension for written subagent files
+	// (defaults to ".md" when AgentsDir is set, e.g. ".agent.md" for Copilot).
+	AgentsExt string `yaml:"agentsExt"`
 	// AgentsIgnoredFields lists frontmatter fields that the platform ignores
 	// for plugin-bundled subagents, so fanout can reject them early.
 	AgentsIgnoredFields []string `yaml:"agentsIgnoredFields"`
@@ -107,6 +110,14 @@ func Load(fsys fs.FS) (*Platform, error) {
 		}
 		if pluginPathsOverlap(p.AgentsDir, p.SkillsDir) {
 			return nil, fmt.Errorf("%s: agentsDir %q overlaps skillsDir %q", descriptorFile, p.AgentsDir, p.SkillsDir)
+		}
+		if p.AgentsExt == "" {
+			p.AgentsExt = ".md"
+		}
+	}
+	if p.AgentsExt != "" {
+		if !strings.HasPrefix(p.AgentsExt, ".") || len(p.AgentsExt) == 1 || strings.ContainsAny(p.AgentsExt, `/\:`) || strings.Contains(p.AgentsExt, "..") {
+			return nil, fmt.Errorf("%s: agentsExt %q must be a filename extension like .md or .agent.md", descriptorFile, p.AgentsExt)
 		}
 	}
 	if p.IconPath != "" {

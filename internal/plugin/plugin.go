@@ -175,12 +175,16 @@ func BuildWithAssets(p *platform.Platform, meta Metadata, skills []*skill.Skill,
 		if err := os.MkdirAll(agentsRoot, 0o755); err != nil {
 			return fmt.Errorf("%s: create agents dir: %w", p.Name, err)
 		}
+		ext := p.AgentsExt
+		if ext == "" {
+			ext = ".md"
+		}
 		for _, a := range platAgents {
 			rendered, err := a.Render(p.Name)
 			if err != nil {
 				return fmt.Errorf("%s: render agent %s: %w", p.Name, a.Name, err)
 			}
-			dst := filepath.Join(agentsRoot, a.Name+".md")
+			dst := filepath.Join(agentsRoot, a.Name+ext)
 			if err := os.WriteFile(dst, rendered, 0o644); err != nil {
 				return fmt.Errorf("%s: write agent %s: %w", p.Name, a.Name, err)
 			}
