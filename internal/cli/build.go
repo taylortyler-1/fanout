@@ -22,6 +22,8 @@ type buildOptions struct {
 	platformDirs []string
 	outDir       string
 	force        bool
+	watch        bool
+	quietTry     bool
 	skills       []string
 	name         string
 	version      string
@@ -41,6 +43,7 @@ Use "all" as a platform to build every builtin platform, and
 --platform-dir to build from a custom platform template directory.`,
 		Example: `  fanout build
   fanout build ./my-skills -p claude-code -p pi -o dist
+  fanout build -p all --watch --force
   fanout build -p all --name my-skills --plugin-version 1.2.0 --force`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -57,6 +60,7 @@ Use "all" as a platform to build every builtin platform, and
 	f.StringSliceVar(&o.platformDirs, "platform-dir", nil, "custom platform definition directory, repeatable")
 	f.StringVarP(&o.outDir, "out", "o", "dist", "output directory; each platform is written to <out>/<platform>")
 	f.BoolVarP(&o.force, "force", "f", false, "replace existing platform output directories")
+	f.BoolVarP(&o.watch, "watch", "w", false, "rebuild automatically when files in the repo change")
 	f.StringSliceVarP(&o.skills, "skill", "s", nil, "only include these skills, repeatable (default from config, else all)")
 	f.StringVar(&o.name, "name", "", "plugin name (default from config, else the repo directory name)")
 	f.StringVar(&o.version, "plugin-version", "", "plugin version (default from config, else "+defaultVersion+")")
@@ -65,6 +69,16 @@ Use "all" as a platform to build every builtin platform, and
 }
 
 func runBuild(cmd *cobra.Command, repo string, o buildOptions) error {
+	if err := runBuildOnce(cmd, repo, o); err != nil {
+		return err
+	}
+	if !o.watch {
+		return nil
+	}
+	return watchBuild(cmd, repo, o)
+}
+
+func runBuildOnce(cmd *cobra.Command, repo string, o buildOptions) error {
 	repo, err := filepath.Abs(repo)
 	if err != nil {
 		return err
@@ -150,7 +164,10 @@ func runBuild(cmd *cobra.Command, repo string, o buildOptions) error {
 			return err
 		}
 	}
-	return printTryCommands(cmd, platforms, outDir)
+	if o.quietTry {
+		return nil
+	}
+	return printTryCommands(cmd, platforms, outDir, meta.Name)
 }
 
 // Prepare every conversion before publishing any platform's output.
@@ -180,29 +197,29 @@ func prepareMCP(cmd *cobra.Command, repo string, platforms []*platform.Platform)
 	return mcp, files, nil
 }
 
-// tryCommands load a builtin platform's output for one session.
-var tryCommands = map[string]string{
-	"claude-code": "claude --plugin-dir %s",
-	"pi":          "pi -e %s",
-}
-
-func printTryCommands(cmd *cobra.Command, platforms []*platform.Platform, outDir string) error {
+func printTryCommands(cmd *cobra.Command, platforms []*platform.Platform, outDir, pluginName string) error {
 	var lines []string
 	for _, p := range platforms {
-		format, ok := tryCommands[p.Name]
-		if !ok {
-			continue
-		}
 		dst := relPath(filepath.Join(outDir, p.Name))
 		if !filepath.IsAbs(dst) {
 			dst = "." + string(filepath.Separator) + dst
 		}
-		lines = append(lines, "  "+fmt.Sprintf(format, shellQuote(dst)))
+		quoted := shellQuote(dst)
+		switch p.Name {
+		case "antigravity":
+			lines = append(lines, "  agy plugin install "+quoted)
+		case "claude-code":
+			lines = append(lines, "  claude --plugin-dir "+quoted)
+		case "cursor":
+			lines = append(lines, "  cp -R "+quoted+" ~/.cursor/plugins/local/"+pluginName)
+		case "pi":
+			lines = append(lines, "  pi -e "+quoted)
+		}
 	}
 	if len(lines) == 0 {
 		return nil
 	}
-	_, err := fmt.Fprintf(cmd.OutOrStdout(), "\nTry it for one session:\n%s\n", strings.Join(lines, "\n"))
+	_, err := fmt.Fprintf(cmd.OutOrStdout(), "\nTry or install:\n%s\n", strings.Join(lines, "\n"))
 	return err
 }
 

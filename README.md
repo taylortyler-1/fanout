@@ -61,22 +61,39 @@ Put the built binary on your `PATH` to use the commands below.
 
 ## Quick start
 
-Create a starter collection:
+Create a starter collection (or run `fanout init` inside an existing skills
+repo to generate `fanout.yaml` without overwriting or adding an example skill;
+pass `--mcp` to include a starter `mcp.json`):
 
 ```sh
 fanout init my-skills
 ```
 
-This writes a `fanout.yaml` (using your git name as the author) and an example
-`explain-code` skill. It never overwrites existing files. Edit both, then
-validate and build:
+This writes `fanout.yaml` (prefilled from your git identity and remote when
+available) and an example `explain-code` skill for empty repos. It never
+overwrites existing files. Edit them, then validate and build:
 
 ```sh
 fanout validate my-skills
 fanout build my-skills
 ```
 
-`build` prints the command to try each output in its client.
+`build` prints the command to try or install each output in its client. Pass
+`--watch` (`-w`) to rebuild automatically as you edit skills or `mcp.json`:
+
+```sh
+fanout build my-skills --watch
+```
+
+### Supported platforms
+
+| Platform | Skills | MCP servers | Bundled files | Custom icon |
+| --- | --- | --- | --- | --- |
+| `agent-plugin` (Codex) | Yes | Yes (`mcp.json`) | Yes | — |
+| `antigravity` | Yes | Yes (`mcp_config.json`, no SSE) | Yes | Yes (`assets/logo.png`) |
+| `claude-code` | Yes | Yes (`.mcp.json`, no `cwd`) | Yes | Yes (`.claude-plugin/icon.png`) |
+| `cursor` | Yes | Yes (`.mcp.json`, no `${PLUGIN_DATA}`) | Yes | Yes (`assets/logo.png`) |
+| `pi` | Yes | Yes (`mcp.json` + `mcp.ts`, no SSE) | Yes | — |
 
 ### Collection layout
 
@@ -314,6 +331,7 @@ fanout platforms                               # list builtin targets
 fanout build ./my-skills -p pi                  # Pi only
 fanout build ./my-skills -p all -o packages      # choose output directory
 fanout build ./my-skills -p all --force          # replace existing output
+fanout build ./my-skills -p all --watch          # rebuild automatically on edits
 fanout build ./my-skills --skill explain-code   # include one skill
 fanout build ./my-skills --name team-skills --plugin-version 1.2.0
 fanout build ./my-skills --config ./other.yaml

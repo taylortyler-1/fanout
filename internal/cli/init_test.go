@@ -134,3 +134,62 @@ func TestCreateFileExclusive(t *testing.T) {
 		t.Fatalf("dangling symlink target created: %v", err)
 	}
 }
+
+func TestInitExistingSkillsRepo(t *testing.T) {
+	repo := t.TempDir()
+	put(t, filepath.Join(repo, "my-skill", "SKILL.md"), "---\nname: my-skill\ndescription: Existing skill.\n---\nBody.\n")
+
+	out, err := execute("init", repo)
+	if err != nil {
+		t.Fatalf("init existing repo failed: %v", err)
+	}
+	if !strings.Contains(out, "found 1 existing skill(s)") {
+		t.Fatalf("expected existing skill notice, got:\n%s", out)
+	}
+	if _, err := os.Stat(filepath.Join(repo, config.FileName)); err != nil {
+		t.Fatalf("fanout.yaml not created: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(repo, exampleSkill)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("init should not create example skill when skills already exist")
+	}
+	if _, err := execute("validate", repo); err != nil {
+		t.Fatalf("validate failed after init: %v", err)
+	}
+}
+
+func TestInitWithMCPFlag(t *testing.T) {
+	repo := filepath.Join(t.TempDir(), "mcp-starter")
+	out, err := execute("init", repo, "--mcp")
+	if err != nil {
+		t.Fatalf("init --mcp failed: %v", err)
+	}
+	if !strings.Contains(out, "mcp.json") {
+		t.Fatalf("expected mcp.json in output:\n%s", out)
+	}
+	if _, err := os.Stat(filepath.Join(repo, "mcp.json")); err != nil {
+		t.Fatalf("mcp.json not created: %v", err)
+	}
+	if _, err := execute("validate", repo, "-p", "all"); err != nil {
+		t.Fatalf("validate failed on init --mcp repo: %v", err)
+	}
+}
+
+func TestNormalizeRepoURL(t *testing.T) {
+	cases := []struct {
+		in   string
+		want string
+	}{
+		{"git@github.com:org/repo.git", "https://github.com/org/repo"},
+		{"git@github.com:org/repo", "https://github.com/org/repo"},
+		{"https://github.com/org/repo.git", "https://github.com/org/repo"},
+		{"https://github.com/org/repo", "https://github.com/org/repo"},
+		{"https://user:pass@github.com/org/repo.git", ""},
+		{"/local/path/repo", ""},
+		{"", ""},
+	}
+	for _, tc := range cases {
+		if got := normalizeRepoURL(tc.in); got != tc.want {
+			t.Errorf("normalizeRepoURL(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}
