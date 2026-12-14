@@ -1,0 +1,10 @@
+{
+  "name": {{ json .Plugin.Name }},
+  "version": {{ json .Plugin.Version }}
+{{- with .Plugin.Description }},
+  "description": {{ json . }}
+{{- end }}
+{{- with .MCPServers }},
+  "mcpServers": {{ . }}
+{{- end }}
+}

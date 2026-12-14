@@ -227,6 +227,8 @@ func printTryCommands(cmd *cobra.Command, platforms []*platform.Platform, outDir
 			lines = append(lines, "  claude --plugin-dir "+quoted)
 		case "cursor":
 			lines = append(lines, "  cp -R "+quoted+" ~/.cursor/plugins/local/"+pluginName)
+		case "gemini-cli":
+			lines = append(lines, "  gemini extensions link "+quoted)
 		case "pi":
 			lines = append(lines, "  pi -e "+quoted)
 		}

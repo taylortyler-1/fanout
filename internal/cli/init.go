@@ -146,7 +146,7 @@ func renderInitConfig(name, abs string) string {
 	b.WriteString("license: MIT\n")
 	b.WriteString("# icon: ./icon.png\n")
 	b.WriteString("# files: [servers/my-mcp]\n")
-	b.WriteString("platforms: [agent-plugin, antigravity, claude-code, copilot, cursor, pi]\n")
+	b.WriteString("platforms: [agent-plugin, antigravity, claude-code, copilot, cursor, gemini-cli, pi]\n")
 	return b.String()
 }
 

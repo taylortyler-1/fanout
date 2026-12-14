@@ -74,15 +74,16 @@ type Assets struct {
 
 // Data is the value passed to every template.
 type Data struct {
-	Plugin    Metadata
-	Platform  *platform.Platform
-	Skills    []*skill.Skill
-	SkillsDir string
-	Agents    []*agent.Agent
-	HasAgents bool
-	IconPath  string
-	Files     []string
-	HasMCP    bool
+	Plugin     Metadata
+	Platform   *platform.Platform
+	Skills     []*skill.Skill
+	SkillsDir  string
+	Agents     []*agent.Agent
+	HasAgents  bool
+	IconPath   string
+	Files      []string
+	HasMCP     bool
+	MCPServers string
 }
 
 var funcs = template.FuncMap{
@@ -121,15 +122,16 @@ func BuildWithAssets(p *platform.Platform, meta Metadata, skills []*skill.Skill,
 		platAgents = assets.Agents
 	}
 	data := Data{
-		Plugin:    meta,
-		Platform:  p,
-		Skills:    skills,
-		SkillsDir: p.SkillsDir,
-		Agents:    platAgents,
-		HasAgents: len(platAgents) > 0,
-		IconPath:  iconPath,
-		Files:     fileRels,
-		HasMCP:    len(assets.MCP) > 0,
+		Plugin:     meta,
+		Platform:   p,
+		Skills:     skills,
+		SkillsDir:  p.SkillsDir,
+		Agents:     platAgents,
+		HasAgents:  len(platAgents) > 0,
+		IconPath:   iconPath,
+		Files:      fileRels,
+		HasMCP:     len(assets.MCP) > 0,
+		MCPServers: assets.MCP.inlineJSON(),
 	}
 	if err := os.MkdirAll(outDir, 0o755); err != nil {
 		return err

@@ -4,8 +4,8 @@
 
 # fanout
 
-Build Codex, Antigravity, Claude Code, VS Code / GitHub Copilot, and Cursor
-plugins and Pi packages from the same collection of
+Build Codex, Antigravity, Claude Code, VS Code / GitHub Copilot, Cursor, and
+Gemini CLI plugins and Pi packages from the same collection of
 [Agent Skills](https://agentskills.io), subagents, and MCP servers. Fanout
 validates your skills, agents, and `mcp.json`, copies their files, and adds the
 manifests each client needs.
@@ -95,6 +95,7 @@ fanout build my-skills --watch
 | `claude-code` | Yes | Yes (`agents/`) | Yes (`.mcp.json`, no `cwd`) | Yes | Yes (`.claude-plugin/icon.png`) |
 | `copilot` (VS Code / Copilot) | Yes | Yes (`com.github.copilot/agents/*.agent.md`) | Yes (`mcp.json`) | Yes | — |
 | `cursor` | Yes | Yes (`agents/`) | Yes (`.mcp.json`, no `${PLUGIN_DATA}`) | Yes | Yes (`assets/logo.png`) |
+| `gemini-cli` | Yes | Yes (`agents/`) | Yes (`gemini-extension.json`, no `${PLUGIN_DATA}`) | Yes | — |
 | `pi` | Yes | — | Yes (`mcp.json` + `mcp.ts`, no SSE) | Yes | — |
 
 ### Collection layout
@@ -149,6 +150,7 @@ dist/
   claude-code/        # plugin + single-plugin marketplace + default fan icon
   copilot/            # Agent Plugins 1.0.0 + com.github.copilot/agents/*.agent.md
   cursor/             # .cursor-plugin/plugin.json + skills + optional .mcp.json
+  gemini-cli/         # gemini-extension.json (with inline mcpServers) + skills + agents
   pi/                 # package.json + explicit Pi skills manifest
 ```
 
@@ -181,8 +183,8 @@ fanout:
 You are a thorough code reviewer...
 ```
 
-- **Claude Code**, **Cursor**, **Antigravity**, and **VS Code / GitHub Copilot**
-  receive subagent files (`agents/<name>.md`, or
+- **Claude Code**, **Cursor**, **Antigravity**, **Gemini CLI**, and **VS Code /
+  GitHub Copilot** receive subagent files (`agents/<name>.md`, or
   `com.github.copilot/agents/<name>.agent.md` for `copilot`) with the portable
   core (`name`, `description`, body) plus only that platform's override fields
   (the `fanout:` block is stripped). Known no-op fields (such as `hooks`,
@@ -231,6 +233,12 @@ fanout build ./my-skills -p all
   `${CURSOR_PLUGIN_ROOT}`, and translates `${PLUGIN_ROOT}` to
   `${CURSOR_PLUGIN_ROOT}` in arguments, environment values, and `cwd`. Cursor
   does not support `${PLUGIN_DATA}`; omit `cursor` from builds that use it.
+- **Gemini CLI** embeds `mcpServers` inline in `gemini-extension.json`. Fanout
+  maps `streamable-http` to `httpUrl`, keeps `sse` as `url`, anchors `./`
+  commands and relative `cwd` paths to `${extensionPath}`, and translates
+  `${PLUGIN_ROOT}` to `${extensionPath}` in arguments, environment values, and
+  `cwd`. Gemini CLI does not support `${PLUGIN_DATA}`; omit `gemini-cli` from
+  builds that use it.
 - **Pi** bundles a normalized `mcp.json` and an extension that registers its
   stdio and Streamable HTTP servers for the current session. It requires a Pi
   version with native MCP extension registration (tested with Pi 1.8.0).
@@ -315,6 +323,16 @@ Validate the generated plugin with Claude Code:
 claude plugin validate --strict ./dist/claude-code
 ```
 
+### Gemini CLI
+
+Build with `-p gemini-cli` and link the generated extension for live testing:
+
+```sh
+gemini extensions link ./dist/gemini-cli
+```
+
+Or install from a local path or Git repository with `gemini extensions install`.
+
 ### Pi
 
 Try the package for one session:
@@ -353,7 +371,7 @@ repository: https://github.com/you/my-skills
 license: MIT
 keywords: [docs]
 icon: ./icon.png                   # optional square PNG (512-2048 px, <= 2 MB)
-platforms: [agent-plugin, antigravity, claude-code, copilot, cursor, pi]   # default: [claude-code]
+platforms: [agent-plugin, antigravity, claude-code, copilot, cursor, gemini-cli, pi]   # default: [claude-code]
 skills: [explain-code]         # default: all discovered skills
 exclude: [dist, examples]      # default: [dist]
 files: [servers/docs, bin/my-mcp]  # optional paths copied into every plugin root

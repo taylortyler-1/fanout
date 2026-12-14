@@ -297,6 +297,8 @@ func (m *MCP) FilesFor(format platform.MCPFormat) (MCPFiles, error) {
 		return m.claudeFiles()
 	case platform.MCPCursor:
 		return m.cursorFiles()
+	case platform.MCPGeminiCLI:
+		return m.geminiFiles()
 	case platform.MCPPi:
 		return m.piFiles()
 	default:
@@ -466,8 +468,81 @@ func (m *MCP) claudeFiles() (MCPFiles, error) {
 	return MCPFiles{{name: ".mcp.json", data: append(b, '\n')}}, nil
 }
 
+type geminiMCPServer struct {
+	Command string            `json:"command,omitempty"`
+	Args    []string          `json:"args,omitempty"`
+	Env     map[string]string `json:"env,omitempty"`
+	Cwd     string            `json:"cwd,omitempty"`
+	HTTPURL string            `json:"httpUrl,omitempty"`
+	URL     string            `json:"url,omitempty"`
+	Headers map[string]string `json:"headers,omitempty"`
+}
+
+func (m *MCP) geminiFiles() (MCPFiles, error) {
+	replace := strings.NewReplacer("${PLUGIN_ROOT}", "${extensionPath}").Replace
+	servers := make(map[string]geminiMCPServer, len(m.servers))
+	for _, name := range slices.Sorted(maps.Keys(m.servers)) {
+		s := m.servers[name]
+		switch s.Type {
+		case "streamable-http":
+			servers[name] = geminiMCPServer{
+				HTTPURL: s.URL,
+				Headers: maps.Clone(s.Headers),
+			}
+		case "sse":
+			servers[name] = geminiMCPServer{
+				URL:     s.URL,
+				Headers: maps.Clone(s.Headers),
+			}
+		case "stdio":
+			if usesPluginData(s) {
+				return nil, fmt.Errorf("%s: MCP server %q: Gemini CLI does not support ${PLUGIN_DATA}", MCPFileName, name)
+			}
+			if !validPluginMCPCwd(s.Cwd) {
+				return nil, fmt.Errorf("%s: MCP server %q: cwd must stay inside the plugin root", MCPFileName, name)
+			}
+			cmd := s.Command
+			if strings.HasPrefix(cmd, "./") {
+				cmd = "${extensionPath}/" + strings.TrimPrefix(cmd, "./")
+			}
+			args := slices.Clone(s.Args)
+			for i, arg := range args {
+				args[i] = replace(arg)
+			}
+			env := maps.Clone(s.Env)
+			for key, value := range env {
+				env[key] = replace(value)
+			}
+			servers[name] = geminiMCPServer{
+				Command: cmd,
+				Args:    args,
+				Env:     env,
+				Cwd:     replace(anchorPluginCwd(s.Cwd, "${extensionPath}")),
+			}
+		}
+	}
+	b, err := json.MarshalIndent(servers, "  ", "  ")
+	if err != nil {
+		return nil, err
+	}
+	// Empty name marks inline MCP config rendered into gemini-extension.json.
+	return MCPFiles{{name: "", data: b}}, nil
+}
+
+func (files MCPFiles) inlineJSON() string {
+	for _, file := range files {
+		if file.name == "" {
+			return string(file.data)
+		}
+	}
+	return ""
+}
+
 func (files MCPFiles) write(dir string) error {
 	for _, file := range files {
+		if file.name == "" {
+			continue
+		}
 		f, err := os.OpenFile(filepath.Join(dir, file.name), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 		if err != nil {
 			return err

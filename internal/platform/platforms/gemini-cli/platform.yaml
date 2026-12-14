@@ -1,0 +1,5 @@
+name: gemini-cli
+description: Gemini CLI extension with skills, agents, and inline mcpServers
+skillsDir: skills
+agentsDir: agents
+mcpFormat: gemini-cli

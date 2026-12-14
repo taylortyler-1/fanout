@@ -36,6 +36,7 @@ const (
 	MCPAntigravity MCPFormat = "antigravity"
 	MCPClaudeCode  MCPFormat = "claude-code"
 	MCPCursor      MCPFormat = "cursor"
+	MCPGeminiCLI   MCPFormat = "gemini-cli"
 	MCPPi          MCPFormat = "pi"
 )
 
@@ -48,6 +49,9 @@ func (f MCPFormat) FileNames() []string {
 		return []string{"mcp_config.json"}
 	case MCPClaudeCode, MCPCursor:
 		return []string{".mcp.json"}
+	case MCPGeminiCLI:
+		// MCP servers are embedded inline in gemini-extension.json.
+		return nil
 	case MCPPi:
 		return []string{"mcp.json", "mcp.ts"}
 	default:
@@ -132,7 +136,7 @@ func Load(fsys fs.FS) (*Platform, error) {
 		}
 	}
 	switch p.MCPFormat {
-	case "", MCPAgentPlugin, MCPAntigravity, MCPClaudeCode, MCPCursor, MCPPi:
+	case "", MCPAgentPlugin, MCPAntigravity, MCPClaudeCode, MCPCursor, MCPGeminiCLI, MCPPi:
 	default:
 		return nil, fmt.Errorf("%s: unknown mcpFormat %q", descriptorFile, p.MCPFormat)
 	}

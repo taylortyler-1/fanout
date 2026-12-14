@@ -109,6 +109,7 @@ func TestBuildPrintTryCommandsAllPlatforms(t *testing.T) {
 		"agy plugin install",
 		"claude --plugin-dir",
 		"~/.cursor/plugins/local/demo",
+		"gemini extensions link",
 		"pi -e",
 	} {
 		if !strings.Contains(out, want) {

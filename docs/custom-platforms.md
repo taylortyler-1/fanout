@@ -32,6 +32,7 @@ collection's root `mcp.json`, set `mcpFormat` to one of:
 - `antigravity` for Antigravity `mcp_config.json`
 - `claude-code` for Claude Code `.mcp.json`
 - `cursor` for Cursor `.mcp.json`
+- `gemini-cli` for inline `mcpServers` in `gemini-extension.json` (exposed via `.MCPServers`)
 - `pi` for `mcp.json` plus `mcp.ts`
 
 A custom Pi template must declare `./mcp.ts` in `pi.extensions` and include both
@@ -64,6 +65,7 @@ Templates receive:
 | `.IconPath` | Destination path for a configured collection `icon` (empty when unset or unsupported) |
 | `.Files` | Bundled file and directory paths from `fanout.yaml` `files` |
 | `.HasMCP` | Whether the build adds MCP assets for this platform |
+| `.MCPServers` | Inline JSON `mcpServers` map for platforms using inline MCP config (e.g. `gemini-cli`) |
 
 The `json` function serializes a value safely for JSON. `join` joins strings.
 For example:
