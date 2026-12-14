@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"testing/fstest"
 
@@ -540,7 +541,13 @@ func TestReservedPathsMatchBuildOutput(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := testSkill(t)
-	meta := Metadata{Name: "demo", Version: "1.0.0"}
+	iconRepo := t.TempDir()
+	writeTestPNG(t, filepath.Join(iconRepo, "icon.png"), 512, 512)
+	icon, err := LoadIcon(iconRepo, "icon.png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	meta := Metadata{Name: "demo", Version: "1.0.0", Icon: "icon.png"}
 
 	for _, p := range ps {
 		t.Run(p.Name, func(t *testing.T) {
@@ -549,22 +556,31 @@ func TestReservedPathsMatchBuildOutput(t *testing.T) {
 				t.Fatal(err)
 			}
 			out := t.TempDir()
-			if err := BuildWithMCP(p, meta, []*skill.Skill{s}, mcpFiles, out); err != nil {
+			if err := BuildWithAssets(p, meta, []*skill.Skill{s}, Assets{MCP: mcpFiles, Icon: icon}, out); err != nil {
+				t.Fatal(err)
+			}
+			got, err := p.ReservedPaths()
+			if err != nil {
 				t.Fatal(err)
 			}
 			var actual []string
-			err = filepath.WalkDir(out, func(path string, d fs.DirEntry, err error) error {
+			err = filepath.WalkDir(out, func(pPath string, d fs.DirEntry, err error) error {
 				if err != nil {
 					return err
 				}
-				if path == out {
+				if pPath == out {
 					return nil
 				}
-				rel, err := filepath.Rel(out, path)
+				rel, err := filepath.Rel(out, pPath)
 				if err != nil {
 					return err
 				}
 				rel = filepath.ToSlash(rel)
+				// Intermediate directories created solely for iconPath are not reserved
+				// so bundled files can share the same parent directory (e.g. assets/).
+				if d.IsDir() && p.IconPath != "" && strings.HasPrefix(p.IconPath, rel+"/") && !slices.Contains(got, rel) {
+					return nil
+				}
 				actual = append(actual, rel)
 				if d.IsDir() && rel == p.SkillsDir {
 					return fs.SkipDir
@@ -576,10 +592,6 @@ func TestReservedPathsMatchBuildOutput(t *testing.T) {
 			}
 			slices.Sort(actual)
 
-			got, err := p.ReservedPaths()
-			if err != nil {
-				t.Fatal(err)
-			}
 			if !slices.Equal(got, actual) {
 				t.Fatalf("ReservedPaths() = %v, build output = %v", got, actual)
 			}

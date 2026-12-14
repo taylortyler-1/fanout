@@ -26,5 +26,8 @@
 {{- with .Plugin.Keywords }}
   "keywords": {{ json . }},
 {{- end }}
+{{- with .IconPath }}
+  "logo": {{ json . }},
+{{- end }}
   "version": {{ json .Plugin.Version }}
 }

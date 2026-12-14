@@ -41,6 +41,7 @@ type Metadata struct {
 	Repository  string   `yaml:"repository"`
 	License     string   `yaml:"license"`
 	Keywords    []string `yaml:"keywords"`
+	Icon        string   `yaml:"icon"`
 }
 
 // Validate checks the fields every platform depends on.
@@ -66,6 +67,7 @@ type BundledFile struct {
 type Assets struct {
 	MCP   MCPFiles
 	Files []BundledFile
+	Icon  *Icon
 }
 
 // Data is the value passed to every template.
@@ -74,6 +76,7 @@ type Data struct {
 	Platform  *platform.Platform
 	Skills    []*skill.Skill
 	SkillsDir string
+	IconPath  string
 	Files     []string
 	HasMCP    bool
 }
@@ -105,11 +108,16 @@ func BuildWithAssets(p *platform.Platform, meta Metadata, skills []*skill.Skill,
 	for i, f := range assets.Files {
 		fileRels[i] = f.Rel
 	}
+	var iconPath string
+	if assets.Icon != nil && p.IconPath != "" {
+		iconPath = p.IconPath
+	}
 	data := Data{
 		Plugin:    meta,
 		Platform:  p,
 		Skills:    skills,
 		SkillsDir: p.SkillsDir,
+		IconPath:  iconPath,
 		Files:     fileRels,
 		HasMCP:    len(assets.MCP) > 0,
 	}
@@ -139,6 +147,12 @@ func BuildWithAssets(p *platform.Platform, meta Metadata, skills []*skill.Skill,
 	})
 	if err != nil {
 		return fmt.Errorf("%s: %w", p.Name, err)
+	}
+	if iconPath != "" {
+		dst := filepath.Join(outDir, filepath.FromSlash(iconPath))
+		if err := copyIcon(assets.Icon.Source, dst); err != nil {
+			return fmt.Errorf("%s: copy icon: %w", p.Name, err)
+		}
 	}
 	for _, s := range skills {
 		dst := filepath.Join(outDir, filepath.FromSlash(p.SkillsDir), s.Name)

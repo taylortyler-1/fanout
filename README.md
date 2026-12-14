@@ -241,12 +241,10 @@ claude plugin install my-skills@my-skills
 Replace `my-skills` with the `name` in your config. Invoke the example skill as
 `/my-skills:explain-code`.
 
-**Default icon:** fanout includes a 512×512 fan icon in every Claude Code build
-at `.claude-plugin/icon.png`, so you do not need to supply an icon to pass the
-listing-icon check. You can replace that file in the generated output with your
-own square PNG (512–2048 px, under 2 MB). Do this before your first directory
-submission if you want your own branding. Rebuilding restores the default icon
-along with the rest of the output, so reapply any customization after rebuilding.
+**Icon:** fanout includes a 512×512 fan icon in every Claude Code build at
+`.claude-plugin/icon.png` by default. Set `icon: ./icon.png` in `fanout.yaml`
+(a square PNG, 512–2048 px, under 2 MB) to replace Claude Code's default icon
+and wire the same logo into Cursor and Antigravity automatically on every build.
 
 Validate the generated plugin with Claude Code:
 
@@ -291,6 +289,7 @@ homepage: https://example.com
 repository: https://github.com/you/my-skills
 license: MIT
 keywords: [docs]
+icon: ./icon.png                   # optional square PNG (512-2048 px, <= 2 MB)
 platforms: [agent-plugin, antigravity, claude-code, cursor, pi]   # default: [claude-code]
 skills: [explain-code]         # default: all discovered skills
 exclude: [dist, examples]      # default: [dist]

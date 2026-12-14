@@ -1,4 +1,5 @@
 name: cursor
 description: Cursor plugin with skills and .mcp.json
 skillsDir: skills
+iconPath: assets/logo.png
 mcpFormat: cursor

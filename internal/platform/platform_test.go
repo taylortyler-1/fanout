@@ -29,10 +29,26 @@ func TestLoadPaths(t *testing.T) {
 		})
 	}
 	for _, dir := range []string{"../escape", "/absolute", `a\..\escape`, "C:/escape", "."} {
-		t.Run(dir, func(t *testing.T) {
+		t.Run("skillsDir/"+dir, func(t *testing.T) {
 			_, err := Load(fstest.MapFS{"platform.yaml": {Data: []byte("name: safe\nskillsDir: '" + dir + "'\n")}})
 			if err == nil {
 				t.Fatalf("accepted unsafe skillsDir %q", dir)
+			}
+		})
+	}
+	for _, icon := range []string{"../escape.png", "/absolute.png", `a\b.png`, "C:/icon.png", ".", "./icon.png"} {
+		t.Run("iconPath/"+icon, func(t *testing.T) {
+			_, err := Load(fstest.MapFS{"platform.yaml": {Data: []byte("name: safe\niconPath: '" + icon + "'\n")}})
+			if err == nil {
+				t.Fatalf("accepted unsafe iconPath %q", icon)
+			}
+		})
+	}
+	for _, icon := range []string{"skills", "skills/logo.png"} {
+		t.Run("iconPath-overlap/"+icon, func(t *testing.T) {
+			_, err := Load(fstest.MapFS{"platform.yaml": {Data: []byte("name: safe\nskillsDir: skills\niconPath: '" + icon + "'\n")}})
+			if err == nil {
+				t.Fatalf("accepted overlapping iconPath %q", icon)
 			}
 		})
 	}
@@ -59,7 +75,7 @@ func TestBuiltin(t *testing.T) {
 
 func TestReservedPathsCustomPlatform(t *testing.T) {
 	p, err := Load(fstest.MapFS{
-		"platform.yaml":            {Data: []byte("name: custom\nskillsDir: custom-skills\nmcpFormat: claude-code\n")},
+		"platform.yaml":            {Data: []byte("name: custom\nskillsDir: custom-skills\niconPath: assets/logo.png\nmcpFormat: claude-code\n")},
 		"files/manifest.json.tmpl": {Data: []byte(`{}`)},
 		"files/extra/notice.txt":   {Data: []byte("hi")},
 		"files/README.md.tmpl":     {Data: []byte("# hi\n")},
@@ -71,7 +87,7 @@ func TestReservedPathsCustomPlatform(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{".mcp.json", "README.md", "custom-skills", "extra", "extra/notice.txt", "manifest.json"}
+	want := []string{".mcp.json", "README.md", "assets/logo.png", "custom-skills", "extra", "extra/notice.txt", "manifest.json"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("ReservedPaths() = %v, want %v", got, want)
 	}

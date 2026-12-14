@@ -471,12 +471,12 @@ func TestCheckOutputProtectsSources(t *testing.T) {
 		filepath.Join(alias, "servers", "dist", "claude-code"),
 	} {
 		t.Run(dst, func(t *testing.T) {
-			if err := checkOutput(dst, repo, skills, files, true); err == nil {
+			if err := checkOutput(dst, repo, skills, files, nil, true); err == nil {
 				t.Fatalf("allowed unsafe output %s", dst)
 			}
 		})
 	}
-	if err := checkOutput(filepath.Join(repo, "dist", "claude-code"), repo, skills, files, true); err != nil {
+	if err := checkOutput(filepath.Join(repo, "dist", "claude-code"), repo, skills, files, nil, true); err != nil {
 		t.Fatal(err)
 	}
 	if b, err := os.ReadFile(filepath.Join(skillDir, "SKILL.md")); err != nil || string(b) != "sentinel" {

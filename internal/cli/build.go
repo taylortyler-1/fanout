@@ -123,6 +123,10 @@ func runBuild(cmd *cobra.Command, repo string, o buildOptions) error {
 	if err != nil {
 		return err
 	}
+	icon, err := plugin.LoadIcon(repo, meta.Icon)
+	if err != nil {
+		return err
+	}
 	if err := checkMCPPaths(repo, mcp, platforms, skills, files); err != nil {
 		return err
 	}
@@ -131,13 +135,13 @@ func runBuild(cmd *cobra.Command, repo string, o buildOptions) error {
 	// including unselected skills, before writing or deleting anything.
 	for _, p := range platforms {
 		dst := filepath.Join(outDir, p.Name)
-		if err := checkOutput(dst, repo, allSkills, files, o.force); err != nil {
+		if err := checkOutput(dst, repo, allSkills, files, icon, o.force); err != nil {
 			return err
 		}
 	}
 	for _, p := range platforms {
 		dst := filepath.Join(outDir, p.Name)
-		assets := plugin.Assets{MCP: mcpFiles[p.Name], Files: files}
+		assets := plugin.Assets{MCP: mcpFiles[p.Name], Files: files, Icon: icon}
 		if err := buildPlatform(p, meta, skills, assets, dst); err != nil {
 			return err
 		}
@@ -294,8 +298,9 @@ func containsPath(parent, child string) bool {
 }
 
 // checkOutput never mutates the filesystem. Resolve aliases before checking
-// containment so --force cannot delete source skills or bundled files through a symlink.
-func checkOutput(dst, repo string, skills []*skill.Skill, files []plugin.BundledFile, force bool) error {
+// containment so --force cannot delete source skills, bundled files, or icons
+// through a symlink.
+func checkOutput(dst, repo string, skills []*skill.Skill, files []plugin.BundledFile, icon *plugin.Icon, force bool) error {
 	realDst, err := canonicalPath(dst)
 	if err != nil {
 		return err
@@ -324,6 +329,15 @@ func checkOutput(dst, repo string, skills []*skill.Skill, files []plugin.Bundled
 		}
 		if containsPath(realDst, realFile) || containsPath(realFile, filepath.Dir(realDst)) || containsPath(realFile, realDst) {
 			return fmt.Errorf("output directory %s overlaps bundled file %s; choose another --out", relPath(dst), f.Rel)
+		}
+	}
+	if icon != nil {
+		realIcon, err := canonicalPath(icon.Source)
+		if err != nil {
+			return err
+		}
+		if containsPath(realDst, realIcon) {
+			return fmt.Errorf("output directory %s overlaps icon %s; choose another --out", relPath(dst), icon.Rel)
 		}
 	}
 	entries, err := os.ReadDir(dst)

@@ -19,7 +19,9 @@ skillsDir: skills
 ```
 
 The name must be kebab-case (`all` is reserved). `skillsDir` is a relative path
-inside the generated plugin and defaults to `skills`. To package a collection's
+inside the generated plugin and defaults to `skills`. Set `iconPath` to a
+plugin-relative destination path (not overlapping `skillsDir`) if the platform
+accepts a collection `icon` from `fanout.yaml`. To package a collection's
 root `mcp.json`, set `mcpFormat` to one of:
 
 - `agent-plugin` for portable Agent Plugins 1.0.0 `mcp.json`
@@ -53,6 +55,7 @@ Templates receive:
 | `.Skills` | Selected skills, including `.Name`, `.Description`, `.License`, `.Metadata` |
 | `.Platform` | The platform descriptor |
 | `.SkillsDir` | The destination directory for skills |
+| `.IconPath` | Destination path for a configured collection `icon` (empty when unset or unsupported) |
 | `.Files` | Bundled file and directory paths from `fanout.yaml` `files` |
 | `.HasMCP` | Whether the build adds MCP assets for this platform |
 
@@ -67,11 +70,10 @@ For example:
 ```
 
 Selected skill directories are copied into `<skillsDir>/<skill-name>` after the
-scaffold is rendered, followed by any `files` entries from `fanout.yaml` and
-then generated MCP assets. Custom templates are trusted input, not a sandbox.
+scaffold is rendered (and any configured `icon` is copied to `iconPath`),
+followed by any `files` entries from `fanout.yaml` and then generated MCP
+assets. Custom templates are trusted input, not a sandbox.
 
 For complete examples, see the
-[builtin platforms](../internal/platform/platforms). To customize Claude output
-persistently, copy its platform directory, replace
-`files/.claude-plugin/icon.png` with your own icon, and build using
-`--platform-dir` instead of selecting the builtin `claude-code` target.
+[builtin platforms](../internal/platform/platforms). To replace Claude Code's
+default icon without a custom platform template, set `icon` in `fanout.yaml`.

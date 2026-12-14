@@ -100,6 +100,10 @@ func runValidate(cmd *cobra.Command, repo string, o validateOptions) error {
 	if err != nil {
 		return err
 	}
+	icon, err := plugin.LoadIcon(repo, cfg.Icon)
+	if err != nil {
+		return err
+	}
 	if err := checkMCPPaths(repo, mcp, targets, selectedSkills, files); err != nil {
 		return err
 	}
@@ -111,6 +115,11 @@ func runValidate(cmd *cobra.Command, repo string, o validateOptions) error {
 	}
 	if mcp != nil {
 		if _, err := fmt.Fprintf(cmd.OutOrStdout(), "✓ %s (%d MCP server(s))\n", mcpRel, mcp.ServerCount()); err != nil {
+			return err
+		}
+	}
+	if icon != nil {
+		if _, err := fmt.Fprintf(cmd.OutOrStdout(), "✓ %s (%dx%d PNG)\n", relPath(icon.Source), icon.Width, icon.Height); err != nil {
 			return err
 		}
 	}

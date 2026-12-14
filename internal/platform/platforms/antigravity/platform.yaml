@@ -1,4 +1,5 @@
 name: antigravity
 description: Google Antigravity plugin with skills and mcp_config.json
 skillsDir: skills
+iconPath: assets/logo.png
 mcpFormat: antigravity
