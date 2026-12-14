@@ -25,6 +25,7 @@ type buildOptions struct {
 	watch        bool
 	quietTry     bool
 	skills       []string
+	agents       []string
 	name         string
 	version      string
 	description  string
@@ -62,6 +63,7 @@ Use "all" as a platform to build every builtin platform, and
 	f.BoolVarP(&o.force, "force", "f", false, "replace existing platform output directories")
 	f.BoolVarP(&o.watch, "watch", "w", false, "rebuild automatically when files in the repo change")
 	f.StringSliceVarP(&o.skills, "skill", "s", nil, "only include these skills, repeatable (default from config, else all)")
+	f.StringSliceVarP(&o.agents, "agent", "a", nil, "only include these agents, repeatable (default from config, else all)")
 	f.StringVar(&o.name, "name", "", "plugin name (default from config, else the repo directory name)")
 	f.StringVar(&o.version, "plugin-version", "", "plugin version (default from config, else "+defaultVersion+")")
 	f.StringVar(&o.description, "description", "", "plugin description (default from config)")
@@ -130,7 +132,16 @@ func runBuildOnce(cmd *cobra.Command, repo string, o buildOptions) error {
 	if err != nil {
 		return err
 	}
-	if err := checkComponents(repo, platforms, len(skills), mcp); err != nil {
+	allAgents, err := loadAgents(cmd, repo, platforms)
+	if err != nil {
+		return err
+	}
+	agents, err := selectAgents(allAgents, orDefault(o.agents, cfg.Agents))
+	if err != nil {
+		return err
+	}
+	warnSkippedAgents(cmd, platforms, len(agents))
+	if err := checkComponents(repo, platforms, len(skills), len(agents), mcp); err != nil {
 		return err
 	}
 	files, err := prepareFiles(repo, cfg.Files, platforms, allSkills, excludeDirs, outDir)
@@ -155,12 +166,16 @@ func runBuildOnce(cmd *cobra.Command, repo string, o buildOptions) error {
 	}
 	for _, p := range platforms {
 		dst := filepath.Join(outDir, p.Name)
-		assets := plugin.Assets{MCP: mcpFiles[p.Name], Files: files, Icon: icon}
+		assets := plugin.Assets{MCP: mcpFiles[p.Name], Files: files, Icon: icon, Agents: agents}
 		if err := buildPlatform(p, meta, skills, assets, dst); err != nil {
 			return err
 		}
-		if _, err := fmt.Fprintf(cmd.OutOrStdout(), "built %s %s@%s with %d skill(s) -> %s\n",
-			p.Name, meta.Name, meta.Version, len(skills), relPath(dst)); err != nil {
+		summary := fmt.Sprintf("%d skill(s)", len(skills))
+		if p.AgentsDir != "" && len(agents) > 0 {
+			summary += fmt.Sprintf(", %d agent(s)", len(agents))
+		}
+		if _, err := fmt.Fprintf(cmd.OutOrStdout(), "built %s %s@%s with %s -> %s\n",
+			p.Name, meta.Name, meta.Version, summary, relPath(dst)); err != nil {
 			return err
 		}
 	}

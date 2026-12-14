@@ -51,13 +51,14 @@ func warnSkipped(cmd *cobra.Command, platformName string, count int, component, 
 }
 
 // checkComponents ensures every selected target receives at least one
-// packaged component (a selected skill or, for supporting targets, an MCP server).
-func checkComponents(repo string, platforms []*platform.Platform, skillCount int, mcp *plugin.MCP) error {
+// packaged component (a selected skill, an MCP server for MCP-supporting
+// targets, or an agent for agent-supporting targets).
+func checkComponents(repo string, platforms []*platform.Platform, skillCount, agentCount int, mcp *plugin.MCP) error {
 	hasMCP := mcp.HasServers()
-	if skillCount == 0 && !hasMCP {
+	if skillCount == 0 && agentCount == 0 && !hasMCP {
 		if mcp != nil {
 			mcpRel := relPath(filepath.Join(repo, plugin.MCPFileName))
-			return fmt.Errorf("%s: mcpServers must contain at least one server when no skills are present", mcpRel)
+			return fmt.Errorf("%s: mcpServers must contain at least one server when no skills or agents are present", mcpRel)
 		}
 		return noSkillsError(repo)
 	}
@@ -66,8 +67,11 @@ func checkComponents(repo string, platforms []*platform.Platform, skillCount int
 		if p.MCPFormat != "" && hasMCP {
 			count += mcp.ServerCount()
 		}
+		if p.AgentsDir != "" {
+			count += agentCount
+		}
 		if count == 0 {
-			return fmt.Errorf("%s: nothing to package (no skills found, and %s does not package MCP servers)", p.Name, p.Name)
+			return fmt.Errorf("%s: nothing to package (platform %s does not support any of the collection's components)", p.Name, p.Name)
 		}
 	}
 	return nil

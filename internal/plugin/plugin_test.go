@@ -12,6 +12,7 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"github.com/taylortyler-1/fanout/internal/agent"
 	"github.com/taylortyler-1/fanout/internal/platform"
 	"github.com/taylortyler-1/fanout/internal/skill"
 )
@@ -547,6 +548,7 @@ func TestReservedPathsMatchBuildOutput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	testAgent := &agent.Agent{Name: "reviewer", Description: "Reviews code.", Body: "Review.\n"}
 	meta := Metadata{Name: "demo", Version: "1.0.0", Icon: "icon.png"}
 
 	for _, p := range ps {
@@ -556,7 +558,7 @@ func TestReservedPathsMatchBuildOutput(t *testing.T) {
 				t.Fatal(err)
 			}
 			out := t.TempDir()
-			if err := BuildWithAssets(p, meta, []*skill.Skill{s}, Assets{MCP: mcpFiles, Icon: icon}, out); err != nil {
+			if err := BuildWithAssets(p, meta, []*skill.Skill{s}, Assets{MCP: mcpFiles, Icon: icon, Agents: []*agent.Agent{testAgent}}, out); err != nil {
 				t.Fatal(err)
 			}
 			got, err := p.ReservedPaths()
@@ -582,7 +584,7 @@ func TestReservedPathsMatchBuildOutput(t *testing.T) {
 					return nil
 				}
 				actual = append(actual, rel)
-				if d.IsDir() && rel == p.SkillsDir {
+				if d.IsDir() && (rel == p.SkillsDir || (p.AgentsDir != "" && rel == p.AgentsDir)) {
 					return fs.SkipDir
 				}
 				return nil

@@ -86,6 +86,14 @@ func runValidate(cmd *cobra.Command, repo string, o validateOptions) error {
 	if err != nil {
 		return err
 	}
+	agents, err := loadAgents(cmd, repo, targets)
+	if err != nil {
+		return err
+	}
+	selectedAgents, err := selectAgents(agents, cfg.Agents)
+	if err != nil {
+		return err
+	}
 	if mcp.HasServers() {
 		for _, p := range targets {
 			if p.MCPFormat == "" {
@@ -93,7 +101,8 @@ func runValidate(cmd *cobra.Command, repo string, o validateOptions) error {
 			}
 		}
 	}
-	if err := checkComponents(repo, targets, len(selectedSkills), mcp); err != nil {
+	warnSkippedAgents(cmd, targets, len(selectedAgents))
+	if err := checkComponents(repo, targets, len(selectedSkills), len(selectedAgents), mcp); err != nil {
 		return err
 	}
 	files, err := prepareFiles(repo, cfg.Files, targets, skills, excludeDirs, "")
@@ -110,6 +119,11 @@ func runValidate(cmd *cobra.Command, repo string, o validateOptions) error {
 
 	for _, s := range skills {
 		if _, err := fmt.Fprintf(cmd.OutOrStdout(), "✓ %s (%s)\n", s.Name, relPath(s.Dir)); err != nil {
+			return err
+		}
+	}
+	for _, a := range agents {
+		if _, err := fmt.Fprintf(cmd.OutOrStdout(), "✓ %s (%s)\n", a.Name, relPath(a.Path)); err != nil {
 			return err
 		}
 	}

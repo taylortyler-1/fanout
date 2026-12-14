@@ -22,6 +22,8 @@ type Config struct {
 	plugin.Metadata `yaml:",inline"`
 	// Skills limits the build to these skill names. Empty means all.
 	Skills []string `yaml:"skills"`
+	// Agents limits the build to these subagent names. Empty means all.
+	Agents []string `yaml:"agents"`
 	// Platforms are the default build targets. Empty means claude-code.
 	Platforms []string `yaml:"platforms"`
 	// Exclude lists directories, relative to the repo, that are not searched

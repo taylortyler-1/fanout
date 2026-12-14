@@ -21,9 +21,19 @@ fanout includes a default fan icon at `.claude-plugin/icon.png`. Set `icon` in
 automatically on every build.
 {{- end }}
 
+{{- if .Skills }}
+
 ## Skills
 {{ range .Skills }}
 - **{{ .Name }}**: {{ .Description }}
+{{- end }}
+{{- end }}
+{{- if .Agents }}
+
+## Agents
+{{ range .Agents }}
+- **{{ .Name }}**: {{ .Description }}
+{{- end }}
 {{- end }}
 
 ---

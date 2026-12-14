@@ -87,13 +87,13 @@ fanout build my-skills --watch
 
 ### Supported platforms
 
-| Platform | Skills | MCP servers | Bundled files | Custom icon |
-| --- | --- | --- | --- | --- |
-| `agent-plugin` (Codex) | Yes | Yes (`mcp.json`) | Yes | — |
-| `antigravity` | Yes | Yes (`mcp_config.json`, no SSE) | Yes | Yes (`assets/logo.png`) |
-| `claude-code` | Yes | Yes (`.mcp.json`, no `cwd`) | Yes | Yes (`.claude-plugin/icon.png`) |
-| `cursor` | Yes | Yes (`.mcp.json`, no `${PLUGIN_DATA}`) | Yes | Yes (`assets/logo.png`) |
-| `pi` | Yes | Yes (`mcp.json` + `mcp.ts`, no SSE) | Yes | — |
+| Platform | Skills | Subagents | MCP servers | Bundled files | Custom icon |
+| --- | --- | --- | --- | --- | --- |
+| `agent-plugin` (Codex) | Yes | — | Yes (`mcp.json`) | Yes | — |
+| `antigravity` | Yes | Yes (`agents/`) | Yes (`mcp_config.json`, no SSE) | Yes | Yes (`assets/logo.png`) |
+| `claude-code` | Yes | Yes (`agents/`) | Yes (`.mcp.json`, no `cwd`) | Yes | Yes (`.claude-plugin/icon.png`) |
+| `cursor` | Yes | Yes (`agents/`) | Yes (`.mcp.json`, no `${PLUGIN_DATA}`) | Yes | Yes (`assets/logo.png`) |
+| `pi` | Yes | — | Yes (`mcp.json` + `mcp.ts`, no SSE) | Yes | — |
 
 ### Collection layout
 
@@ -152,6 +152,41 @@ dist/
 Your skill files are copied unchanged into each output's `skills/` directory.
 Without `-p all`, fanout uses the platforms in `fanout.yaml`, or `claude-code`
 if none are configured.
+
+## Bundle subagents
+
+Place custom subagents in a root `agents/` directory as `agents/<name>.md`
+files. Each file needs `name` (kebab-case, matching the filename),
+`description`, and a Markdown system prompt body. Put client-specific
+frontmatter fields under a `fanout:` platform override block:
+
+```markdown
+---
+name: code-reviewer
+description: Reviews pull requests for correctness and edge cases.
+fanout:
+  claude-code:
+    model: opus
+    tools: Read, Grep, Glob
+  cursor:
+    model: inherit
+    readonly: true
+  antigravity:
+    model: pro
+---
+
+You are a thorough code reviewer...
+```
+
+- **Claude Code**, **Cursor**, and **Antigravity** receive `agents/<name>.md`
+  with the portable core (`name`, `description`, body) plus only that
+  platform's override fields (the `fanout:` block is stripped). Known no-op
+  fields (such as `hooks`, `mcpServers`, and `permissionMode` on `claude-code`)
+  are rejected early.
+- **Codex (`agent-plugin`)** and **Pi** skip subagents with a warning on stderr
+  (failing only if a target would receive no skills, MCP servers, or agents).
+- Filter subagents with `agents: [code-reviewer]` in `fanout.yaml` or `--agent`
+  (`-a`) on `fanout build`.
 
 ## Bundle MCP servers
 

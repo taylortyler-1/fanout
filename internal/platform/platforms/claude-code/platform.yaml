@@ -1,5 +1,7 @@
 name: claude-code
 description: Claude Code plugin with a single-plugin marketplace manifest
 skillsDir: skills
+agentsDir: agents
+agentsIgnoredFields: [hooks, mcpServers, permissionMode]
 iconPath: .claude-plugin/icon.png
 mcpFormat: claude-code

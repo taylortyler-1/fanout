@@ -62,6 +62,12 @@ type Platform struct {
 	// SkillsDir is where skill directories are copied, relative to the
 	// plugin root.
 	SkillsDir string `yaml:"skillsDir"`
+	// AgentsDir is where subagent Markdown files are written, relative to the
+	// plugin root. Empty means the platform does not package subagents.
+	AgentsDir string `yaml:"agentsDir"`
+	// AgentsIgnoredFields lists frontmatter fields that the platform ignores
+	// for plugin-bundled subagents, so fanout can reject them early.
+	AgentsIgnoredFields []string `yaml:"agentsIgnoredFields"`
 	// IconPath is the optional destination path for a configured collection
 	// icon, relative to the plugin root.
 	IconPath  string    `yaml:"iconPath"`
@@ -95,12 +101,23 @@ func Load(fsys fs.FS) (*Platform, error) {
 	if !validPluginPath(p.SkillsDir) {
 		return nil, fmt.Errorf("%s: skillsDir %q must be a relative path inside the plugin", descriptorFile, p.SkillsDir)
 	}
+	if p.AgentsDir != "" {
+		if !validPluginPath(p.AgentsDir) {
+			return nil, fmt.Errorf("%s: agentsDir %q must be a relative path inside the plugin", descriptorFile, p.AgentsDir)
+		}
+		if pluginPathsOverlap(p.AgentsDir, p.SkillsDir) {
+			return nil, fmt.Errorf("%s: agentsDir %q overlaps skillsDir %q", descriptorFile, p.AgentsDir, p.SkillsDir)
+		}
+	}
 	if p.IconPath != "" {
 		if !validPluginPath(p.IconPath) {
 			return nil, fmt.Errorf("%s: iconPath %q must be a relative path inside the plugin", descriptorFile, p.IconPath)
 		}
 		if pluginPathsOverlap(p.IconPath, p.SkillsDir) {
 			return nil, fmt.Errorf("%s: iconPath %q overlaps skillsDir %q", descriptorFile, p.IconPath, p.SkillsDir)
+		}
+		if p.AgentsDir != "" && pluginPathsOverlap(p.IconPath, p.AgentsDir) {
+			return nil, fmt.Errorf("%s: iconPath %q overlaps agentsDir %q", descriptorFile, p.IconPath, p.AgentsDir)
 		}
 	}
 	switch p.MCPFormat {
@@ -204,6 +221,9 @@ func (p *Platform) ReservedPaths() ([]string, error) {
 	paths = append(paths, p.MCPFormat.FileNames()...)
 	if p.SkillsDir != "" {
 		paths = append(paths, p.SkillsDir)
+	}
+	if p.AgentsDir != "" {
+		paths = append(paths, p.AgentsDir)
 	}
 	if p.IconPath != "" {
 		paths = append(paths, p.IconPath)

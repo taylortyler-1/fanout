@@ -19,10 +19,13 @@ skillsDir: skills
 ```
 
 The name must be kebab-case (`all` is reserved). `skillsDir` is a relative path
-inside the generated plugin and defaults to `skills`. Set `iconPath` to a
-plugin-relative destination path (not overlapping `skillsDir`) if the platform
-accepts a collection `icon` from `fanout.yaml`. To package a collection's
-root `mcp.json`, set `mcpFormat` to one of:
+inside the generated plugin and defaults to `skills`. Set `agentsDir` to a
+plugin-relative directory (not overlapping `skillsDir`) if the platform
+packages subagents (`agents/*.md`), and optionally `agentsIgnoredFields` to
+reject known no-op fields in `fanout.<platform>` overrides. Set `iconPath` to a
+plugin-relative destination path (not overlapping `skillsDir` or `agentsDir`)
+if the platform accepts a collection `icon` from `fanout.yaml`. To package a
+collection's root `mcp.json`, set `mcpFormat` to one of:
 
 - `agent-plugin` for portable Agent Plugins 1.0.0 `mcp.json`
 - `antigravity` for Antigravity `mcp_config.json`
@@ -55,6 +58,8 @@ Templates receive:
 | `.Skills` | Selected skills, including `.Name`, `.Description`, `.License`, `.Metadata` |
 | `.Platform` | The platform descriptor |
 | `.SkillsDir` | The destination directory for skills |
+| `.Agents` | Selected subagents for platforms with `agentsDir` |
+| `.HasAgents` | Whether the build adds subagents for this platform |
 | `.IconPath` | Destination path for a configured collection `icon` (empty when unset or unsupported) |
 | `.Files` | Bundled file and directory paths from `fanout.yaml` `files` |
 | `.HasMCP` | Whether the build adds MCP assets for this platform |

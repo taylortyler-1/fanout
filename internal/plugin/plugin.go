@@ -15,6 +15,7 @@ import (
 	"strings"
 	"text/template"
 
+	"github.com/taylortyler-1/fanout/internal/agent"
 	"github.com/taylortyler-1/fanout/internal/fsutil"
 	"github.com/taylortyler-1/fanout/internal/platform"
 	"github.com/taylortyler-1/fanout/internal/skill"
@@ -65,9 +66,10 @@ type BundledFile struct {
 
 // Assets holds optional collection components prepared for one platform.
 type Assets struct {
-	MCP   MCPFiles
-	Files []BundledFile
-	Icon  *Icon
+	MCP    MCPFiles
+	Files  []BundledFile
+	Icon   *Icon
+	Agents []*agent.Agent
 }
 
 // Data is the value passed to every template.
@@ -76,6 +78,8 @@ type Data struct {
 	Platform  *platform.Platform
 	Skills    []*skill.Skill
 	SkillsDir string
+	Agents    []*agent.Agent
+	HasAgents bool
 	IconPath  string
 	Files     []string
 	HasMCP    bool
@@ -112,11 +116,17 @@ func BuildWithAssets(p *platform.Platform, meta Metadata, skills []*skill.Skill,
 	if assets.Icon != nil && p.IconPath != "" {
 		iconPath = p.IconPath
 	}
+	var platAgents []*agent.Agent
+	if p.AgentsDir != "" && len(assets.Agents) > 0 {
+		platAgents = assets.Agents
+	}
 	data := Data{
 		Plugin:    meta,
 		Platform:  p,
 		Skills:    skills,
 		SkillsDir: p.SkillsDir,
+		Agents:    platAgents,
+		HasAgents: len(platAgents) > 0,
 		IconPath:  iconPath,
 		Files:     fileRels,
 		HasMCP:    len(assets.MCP) > 0,
@@ -158,6 +168,22 @@ func BuildWithAssets(p *platform.Platform, meta Metadata, skills []*skill.Skill,
 		dst := filepath.Join(outDir, filepath.FromSlash(p.SkillsDir), s.Name)
 		if err := copyDir(s.Dir, dst); err != nil {
 			return fmt.Errorf("copy skill %s: %w", s.Name, err)
+		}
+	}
+	if len(platAgents) > 0 {
+		agentsRoot := filepath.Join(outDir, filepath.FromSlash(p.AgentsDir))
+		if err := os.MkdirAll(agentsRoot, 0o755); err != nil {
+			return fmt.Errorf("%s: create agents dir: %w", p.Name, err)
+		}
+		for _, a := range platAgents {
+			rendered, err := a.Render(p.Name)
+			if err != nil {
+				return fmt.Errorf("%s: render agent %s: %w", p.Name, a.Name, err)
+			}
+			dst := filepath.Join(agentsRoot, a.Name+".md")
+			if err := os.WriteFile(dst, rendered, 0o644); err != nil {
+				return fmt.Errorf("%s: write agent %s: %w", p.Name, a.Name, err)
+			}
 		}
 	}
 	for _, f := range assets.Files {
