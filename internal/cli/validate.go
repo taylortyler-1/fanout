@@ -50,6 +50,9 @@ func runValidate(cmd *cobra.Command, repo string, o validateOptions) error {
 	if err != nil {
 		return err
 	}
+	if cfg.IsMarketplace() {
+		return runMarketplaceValidate(cmd, repo, cfg, o)
+	}
 	targets, err := resolvePlatforms(orDefault(o.platforms, cfg.Platforms), o.platformDirs)
 	if err != nil {
 		return err

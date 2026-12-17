@@ -26,6 +26,8 @@ type buildOptions struct {
 	quietTry     bool
 	skills       []string
 	agents       []string
+	plugins      []string
+	layout       string
 	name         string
 	version      string
 	description  string
@@ -64,9 +66,11 @@ Use "all" as a platform to build every builtin platform, and
 	f.BoolVarP(&o.watch, "watch", "w", false, "rebuild automatically when files in the repo change")
 	f.StringSliceVarP(&o.skills, "skill", "s", nil, "only include these skills, repeatable (default from config, else all)")
 	f.StringSliceVarP(&o.agents, "agent", "a", nil, "only include these agents, repeatable (default from config, else all)")
-	f.StringVar(&o.name, "name", "", "plugin name (default from config, else the repo directory name)")
+	f.StringSliceVar(&o.plugins, "plugin", nil, "only include these marketplace plugins, repeatable (marketplace mode only)")
+	f.StringVar(&o.layout, "layout", "", `marketplace output layout: "unified" (default) or "per-platform" (marketplace mode only)`)
+	f.StringVar(&o.name, "name", "", "plugin or marketplace name (default from config, else the repo directory name)")
 	f.StringVar(&o.version, "plugin-version", "", "plugin version (default from config, else "+defaultVersion+")")
-	f.StringVar(&o.description, "description", "", "plugin description (default from config)")
+	f.StringVar(&o.description, "description", "", "plugin or marketplace description (default from config)")
 	return cmd
 }
 
@@ -88,6 +92,15 @@ func runBuildOnce(cmd *cobra.Command, repo string, o buildOptions) error {
 	cfg, err := config.Load(repo, o.configPath)
 	if err != nil {
 		return err
+	}
+	if cfg.IsMarketplace() {
+		return runMarketplaceBuildOnce(cmd, repo, cfg, o)
+	}
+	if o.layout != "" {
+		return errors.New("--layout is only valid for marketplace builds (fanout.yaml with plugins:)")
+	}
+	if len(o.plugins) > 0 {
+		return errors.New("--plugin is only valid for marketplace builds (fanout.yaml with plugins:)")
 	}
 	meta := cfg.Metadata
 	if o.name != "" {
