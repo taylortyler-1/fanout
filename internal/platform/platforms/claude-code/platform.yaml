@@ -5,3 +5,5 @@ agentsDir: agents
 agentsIgnoredFields: [hooks, mcpServers, permissionMode]
 iconPath: .claude-plugin/icon.png
 mcpFormat: claude-code
+marketplaceManifest: .claude-plugin/marketplace.json
+standaloneMarketplace: true

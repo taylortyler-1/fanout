@@ -1,0 +1,30 @@
+{
+  "name": {{ json .Marketplace.Name }},
+  "owner": {
+    "name": {{ json (or .Marketplace.Author.Name .Marketplace.Name) }}
+{{- with .Marketplace.Author.Email }},
+    "email": {{ json . }}
+{{- end }}
+  },
+{{- with .Marketplace.Description }}
+  "metadata": {
+    "description": {{ json . }}
+  },
+{{- end }}
+  "plugins": [
+{{- range $i, $p := .Plugins }}
+{{- if $i }},{{ end }}
+    {
+      "name": {{ json $p.Metadata.Name }},
+{{- with $p.Metadata.Description }}
+      "description": {{ json . }},
+{{- end }}
+      "version": {{ json $p.Metadata.Version }},
+{{- with $p.Category }}
+      "category": {{ json . }},
+{{- end }}
+      "source": {{ json $p.SourcePath }}
+    }
+{{- end }}
+  ]
+}

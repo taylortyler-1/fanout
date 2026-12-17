@@ -1,0 +1,25 @@
+{
+  "name": {{ json .Marketplace.Name }},
+  "interface": {
+    "displayName": {{ json (or .Marketplace.DisplayName .Marketplace.Name) }}
+  },
+  "plugins": [
+{{- range $i, $p := .Plugins }}
+{{- if $i }},{{ end }}
+    {
+      "name": {{ json $p.Metadata.Name }},
+      "source": {
+        "source": "local",
+        "path": {{ json $p.SourcePath }}
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      }
+{{- with $p.Category }},
+      "category": {{ json . }}
+{{- end }}
+    }
+{{- end }}
+  ]
+}

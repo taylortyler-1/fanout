@@ -22,6 +22,7 @@ var builtinFS embed.FS
 const (
 	descriptorFile = "platform.yaml"
 	filesDir       = "files"
+	marketplaceDir = "marketplace"
 	templateExt    = ".tmpl"
 )
 
@@ -79,9 +80,22 @@ type Platform struct {
 	// icon, relative to the plugin root.
 	IconPath  string    `yaml:"iconPath"`
 	MCPFormat MCPFormat `yaml:"mcpFormat"`
+	// MarketplaceManifest is the optional marketplace-root-relative path to
+	// the JSON catalog rendered from marketplace/.
+	MarketplaceManifest string `yaml:"marketplaceManifest"`
+	// StandaloneMarketplace renders MarketplaceFiles into standalone
+	// single-plugin builds with a single entry at source "./".
+	StandaloneMarketplace bool `yaml:"standaloneMarketplace"`
 
 	// Files is the scaffold tree rendered into the plugin root.
 	Files fs.FS `yaml:"-"`
+	// MarketplaceFiles is the optional scaffold tree rendered into a marketplace root.
+	MarketplaceFiles fs.FS `yaml:"-"`
+}
+
+// SupportsMarketplace reports whether this platform generates a marketplace catalog.
+func (p *Platform) SupportsMarketplace() bool {
+	return p.MarketplaceManifest != "" && p.MarketplaceFiles != nil
 }
 
 // Load reads a platform from fsys, which is rooted at the platform directory.
@@ -145,6 +159,40 @@ func Load(fsys fs.FS) (*Platform, error) {
 		return nil, err
 	}
 	p.Files = files
+	hasMarketplaceDir := false
+	if info, err := fs.Stat(fsys, marketplaceDir); err == nil {
+		if !info.IsDir() {
+			return nil, fmt.Errorf("%s: %s must be a directory", descriptorFile, marketplaceDir)
+		}
+		hasMarketplaceDir = true
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
+	}
+	if p.MarketplaceManifest != "" {
+		if !validPluginPath(p.MarketplaceManifest) || !strings.HasSuffix(p.MarketplaceManifest, ".json") {
+			return nil, fmt.Errorf("%s: marketplaceManifest %q must be a relative .json path inside the marketplace root", descriptorFile, p.MarketplaceManifest)
+		}
+		if !hasMarketplaceDir {
+			return nil, fmt.Errorf("%s: marketplaceManifest %q requires a %s/ directory", descriptorFile, p.MarketplaceManifest, marketplaceDir)
+		}
+		mfs, err := fs.Sub(fsys, marketplaceDir)
+		if err != nil {
+			return nil, err
+		}
+		if _, errStatic := fs.Stat(mfs, p.MarketplaceManifest); errStatic != nil {
+			if _, errTmpl := fs.Stat(mfs, p.MarketplaceManifest+templateExt); errTmpl != nil {
+				return nil, fmt.Errorf("%s: marketplaceManifest %q not found under %s/", descriptorFile, p.MarketplaceManifest, marketplaceDir)
+			}
+		}
+		p.MarketplaceFiles = mfs
+	} else {
+		if p.StandaloneMarketplace {
+			return nil, fmt.Errorf("%s: standaloneMarketplace requires marketplaceManifest", descriptorFile)
+		}
+		if hasMarketplaceDir {
+			return nil, fmt.Errorf("%s: %s/ directory requires marketplaceManifest", descriptorFile, marketplaceDir)
+		}
+	}
 	return &p, nil
 }
 
@@ -216,20 +264,12 @@ func pluginPathsOverlap(a, b string) bool {
 func (p *Platform) ReservedPaths() ([]string, error) {
 	var paths []string
 	if p.Files != nil {
-		err := fs.WalkDir(p.Files, ".", func(name string, d fs.DirEntry, err error) error {
-			if err != nil {
-				return err
-			}
-			if name == "." {
-				return nil
-			}
-			if !d.IsDir() {
-				name = strings.TrimSuffix(name, templateExt)
-			}
-			paths = append(paths, name)
-			return nil
-		})
-		if err != nil {
+		if err := collectFSPaths(p.Files, &paths); err != nil {
+			return nil, err
+		}
+	}
+	if p.StandaloneMarketplace && p.MarketplaceFiles != nil {
+		if err := collectFSPaths(p.MarketplaceFiles, &paths); err != nil {
 			return nil, err
 		}
 	}
@@ -245,4 +285,44 @@ func (p *Platform) ReservedPaths() ([]string, error) {
 	}
 	slices.Sort(paths)
 	return slices.Compact(paths), nil
+}
+
+// MarketplacePaths returns the sorted, deduplicated rendered file paths from
+// MarketplaceFiles (with .tmpl stripped).
+func (p *Platform) MarketplacePaths() ([]string, error) {
+	if p.MarketplaceFiles == nil {
+		return nil, nil
+	}
+	var paths []string
+	err := fs.WalkDir(p.MarketplaceFiles, ".", func(name string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if name == "." || d.IsDir() {
+			return nil
+		}
+		paths = append(paths, strings.TrimSuffix(name, templateExt))
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	slices.Sort(paths)
+	return slices.Compact(paths), nil
+}
+
+func collectFSPaths(fsys fs.FS, paths *[]string) error {
+	return fs.WalkDir(fsys, ".", func(name string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if name == "." {
+			return nil
+		}
+		if !d.IsDir() {
+			name = strings.TrimSuffix(name, templateExt)
+		}
+		*paths = append(*paths, name)
+		return nil
+	})
 }

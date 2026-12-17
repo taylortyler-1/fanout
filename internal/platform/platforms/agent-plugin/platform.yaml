@@ -2,3 +2,4 @@ name: agent-plugin
 description: Portable Agent Plugin for Codex and other compatible clients
 skillsDir: skills
 mcpFormat: agent-plugin
+marketplaceManifest: .agents/plugins/marketplace.json

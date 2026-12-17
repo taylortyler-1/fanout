@@ -4,3 +4,4 @@ skillsDir: skills
 agentsDir: com.github.copilot/agents
 agentsExt: .agent.md
 mcpFormat: agent-plugin
+marketplaceManifest: .github/plugin/marketplace.json

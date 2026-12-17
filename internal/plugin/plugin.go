@@ -66,10 +66,11 @@ type BundledFile struct {
 
 // Assets holds optional collection components prepared for one platform.
 type Assets struct {
-	MCP    MCPFiles
-	Files  []BundledFile
-	Icon   *Icon
-	Agents []*agent.Agent
+	MCP           MCPFiles
+	Files         []BundledFile
+	Icon          *Icon
+	Agents        []*agent.Agent
+	InMarketplace bool
 }
 
 // Data is the value passed to every template.
@@ -160,6 +161,20 @@ func BuildWithAssets(p *platform.Platform, meta Metadata, skills []*skill.Skill,
 	if err != nil {
 		return fmt.Errorf("%s: %w", p.Name, err)
 	}
+	if !assets.InMarketplace && p.StandaloneMarketplace && p.SupportsMarketplace() {
+		mMeta := MarketplaceMetadata{
+			Name:        meta.Name,
+			Description: meta.Description,
+			Author:      meta.Author,
+			Homepage:    meta.Homepage,
+			Repository:  meta.Repository,
+			License:     meta.License,
+		}
+		mPlugins := []MarketplacePlugin{{Metadata: meta, SourcePath: "./"}}
+		if err := BuildMarketplaceManifest(p, mMeta, mPlugins, nil, outDir); err != nil {
+			return fmt.Errorf("%s: %w", p.Name, err)
+		}
+	}
 	if iconPath != "" {
 		dst := filepath.Join(outDir, filepath.FromSlash(iconPath))
 		if err := copyIcon(assets.Icon.Source, dst); err != nil {
@@ -229,7 +244,7 @@ func copyBundled(src, dst string) error {
 	return writeFile(dst, f, info.Mode().Perm())
 }
 
-func render(fsys fs.FS, name string, data Data) ([]byte, error) {
+func render(fsys fs.FS, name string, data any) ([]byte, error) {
 	src, err := fs.ReadFile(fsys, name)
 	if err != nil {
 		return nil, err
