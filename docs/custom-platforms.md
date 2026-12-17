@@ -85,3 +85,30 @@ assets. Custom templates are trusted input, not a sandbox.
 For complete examples, see the
 [builtin platforms](../internal/platform/platforms). To replace Claude Code's
 default icon without a custom platform template, set `icon` in `fanout.yaml`.
+
+## Marketplace templates
+
+To let a custom platform generate a marketplace catalog during multi-plugin
+marketplace builds, add a `marketplace/` tree alongside `files/` and set
+`marketplaceManifest` in `platform.yaml`:
+
+```yaml
+name: my-platform
+skillsDir: skills
+marketplaceManifest: .my-platform/marketplace.json
+# standaloneMarketplace: true   # optional: also emit a 1-plugin manifest in single-plugin builds
+```
+
+`marketplaceManifest` must be a relative `.json` path matching a file or
+`.tmpl` template under `marketplace/`. Marketplace templates receive:
+
+| Value | Contents |
+| --- | --- |
+| `.Marketplace` | Marketplace metadata (`Name`, `DisplayName`, `Description`, `Author`, `Homepage`, `Repository`, `License`) |
+| `.Platform` | The platform descriptor |
+| `.Plugins` | Slice of entries with `.Metadata`, `.Category`, and `.SourcePath` (`./plugins/<platform>/<name>` in unified mode, `./plugins/<name>` in per-platform mode, or `./` when `standaloneMarketplace` is true) |
+
+Any `fanout.<platform>` overrides from the marketplace `fanout.yaml` are
+recursively merged into the rendered `marketplaceManifest` JSON (at the root
+and into matching entries of the `"plugins"` array by `"name"`), while
+protecting `name`, `plugins`, and `source`.

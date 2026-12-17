@@ -5,10 +5,10 @@
 # fanout
 
 Build Codex, Antigravity, Claude Code, VS Code / GitHub Copilot, Cursor, and
-Gemini CLI plugins and Pi packages from the same collection of
-[Agent Skills](https://agentskills.io), subagents, and MCP servers. Fanout
-validates your skills, agents, and `mcp.json`, copies their files, and adds the
-manifests each client needs.
+Gemini CLI plugins, multi-plugin marketplaces, and Pi packages from the same
+collection of [Agent Skills](https://agentskills.io), subagents, and MCP
+servers. Fanout validates your skills, agents, and `mcp.json`, copies their
+files, and adds the plugin and marketplace manifests each client needs.
 
 ```sh
 brew install taylortyler-1/tap/fanout
@@ -88,15 +88,15 @@ fanout build my-skills --watch
 
 ### Supported platforms
 
-| Platform | Skills | Subagents | MCP servers | Bundled files | Custom icon |
-| --- | --- | --- | --- | --- | --- |
-| `agent-plugin` (Codex) | Yes | — | Yes (`mcp.json`) | Yes | — |
-| `antigravity` | Yes | Yes (`agents/`) | Yes (`mcp_config.json`, no SSE) | Yes | Yes (`assets/logo.png`) |
-| `claude-code` | Yes | Yes (`agents/`) | Yes (`.mcp.json`, no `cwd`) | Yes | Yes (`.claude-plugin/icon.png`) |
-| `copilot` (VS Code / Copilot) | Yes | Yes (`com.github.copilot/agents/*.agent.md`) | Yes (`mcp.json`) | Yes | — |
-| `cursor` | Yes | Yes (`agents/`) | Yes (`.mcp.json`, no `${PLUGIN_DATA}`) | Yes | Yes (`assets/logo.png`) |
-| `gemini-cli` | Yes | Yes (`agents/`) | Yes (`gemini-extension.json`, no `${PLUGIN_DATA}`) | Yes | — |
-| `pi` | Yes | — | Yes (`mcp.json` + `mcp.ts`, no SSE) | Yes | — |
+| Platform | Skills | Subagents | MCP servers | Bundled files | Custom icon | Marketplace catalog |
+| --- | --- | --- | --- | --- | --- | --- |
+| `agent-plugin` (Codex) | Yes | — | Yes (`mcp.json`) | Yes | — | Yes (`.agents/plugins/marketplace.json`) |
+| `antigravity` | Yes | Yes (`agents/`) | Yes (`mcp_config.json`, no SSE) | Yes | Yes (`assets/logo.png`) | — |
+| `claude-code` | Yes | Yes (`agents/`) | Yes (`.mcp.json`, no `cwd`) | Yes | Yes (`.claude-plugin/icon.png`) | Yes (`.claude-plugin/marketplace.json`) |
+| `copilot` (VS Code / Copilot) | Yes | Yes (`com.github.copilot/agents/*.agent.md`) | Yes (`mcp.json`) | Yes | — | Yes (`.github/plugin/marketplace.json`) |
+| `cursor` | Yes | Yes (`agents/`) | Yes (`.mcp.json`, no `${PLUGIN_DATA}`) | Yes | Yes (`assets/logo.png`) | Yes (`.cursor-plugin/marketplace.json`) |
+| `gemini-cli` | Yes | Yes (`agents/`) | Yes (`gemini-extension.json`, no `${PLUGIN_DATA}`) | Yes | — | — |
+| `pi` | Yes | — | Yes (`mcp.json` + `mcp.ts`, no SSE) | Yes | — | — |
 
 ### Collection layout
 
@@ -354,6 +354,133 @@ its README includes distribution instructions. For packages with MCP servers,
 use `/mcp` inside a Pi session. `pi mcp list` only sees user and project config,
 not servers registered by package extensions.
 
+## Plugin marketplaces
+
+Build a multi-plugin marketplace from a repository containing multiple `fanout`
+plugin directories. Start from a scaffolded marketplace:
+
+```sh
+fanout init my-marketplace --marketplace
+fanout validate my-marketplace
+fanout build my-marketplace
+```
+
+Or add a `plugins:` list to a root `fanout.yaml` (`fanout validate` and `fanout
+build` auto-detect marketplace mode). Each plugin entry points to a normal
+`fanout` plugin directory:
+
+```text
+my-marketplace/
+  fanout.yaml
+  plugins/
+    code-review/
+      fanout.yaml
+      review-pr/
+        SKILL.md
+    db-tools/
+      fanout.yaml
+      mcp.json
+      query-sql/
+        SKILL.md
+```
+
+```yaml
+name: acme-plugins
+displayName: Acme Engineering Plugins   # optional; defaults to name (used by Codex)
+description: Internal skills, agents, and MCP tools
+author:
+  name: Platform Team
+  email: platform@acme.com
+repository: https://github.com/acme/ai-plugins
+license: MIT
+platforms: [agent-plugin, claude-code, copilot, cursor]
+# layout: unified                        # unified (default) or per-platform
+plugins:
+  - ./plugins/code-review
+  - path: ./plugins/db-tools
+    category: database
+    fanout:
+      agent-plugin:
+        policy:
+          installation: INSTALLED_BY_DEFAULT
+  # Globs are also supported:
+  # - ./plugins/*
+```
+
+- **Unified layout (default):** `--out` (default `dist/`) is the marketplace
+  root, containing non-colliding catalogs at `.claude-plugin/marketplace.json`,
+  `.cursor-plugin/marketplace.json`, `.agents/plugins/marketplace.json`, and
+  `.github/plugin/marketplace.json`, a unified `README.md`, and built plugins
+  under `plugins/<platform>/<plugin>/`. Publish `dist/` to a Git repository so
+  every supported client can install from the same `owner/repo` URL:
+
+  ```text
+  dist/
+    .agents/plugins/marketplace.json     # path:   "./plugins/agent-plugin/<name>"
+    .claude-plugin/marketplace.json      # source: "./plugins/claude-code/<name>"
+    .cursor-plugin/marketplace.json      # source: "./plugins/cursor/<name>"
+    .github/plugin/marketplace.json      # source: "./plugins/copilot/<name>"
+    README.md
+    plugins/
+      agent-plugin/
+        code-review/
+        db-tools/
+      claude-code/
+        code-review/
+        db-tools/
+      copilot/
+        code-review/
+        db-tools/
+      cursor/
+        code-review/
+        db-tools/
+  ```
+
+- **Per-platform layout (`--layout per-platform`):** writes each platform's
+  marketplace into `<out>/<platform>/` with `plugins/<plugin>/` and a
+  platform-specific `README.md` (useful if you publish separate repos or
+  branches per client):
+
+  ```text
+  dist/
+    agent-plugin/
+      .agents/plugins/marketplace.json   # path:   "./plugins/<name>"
+      README.md
+      plugins/
+        code-review/
+        db-tools/
+    claude-code/
+      .claude-plugin/marketplace.json    # source: "./plugins/<name>"
+      README.md
+      plugins/
+        code-review/
+        db-tools/
+    copilot/
+      .github/plugin/marketplace.json    # source: "./plugins/<name>"
+      README.md
+      plugins/
+        code-review/
+        db-tools/
+    cursor/
+      .cursor-plugin/marketplace.json    # source: "./plugins/<name>"
+      README.md
+      plugins/
+        code-review/
+        db-tools/
+  ```
+- **Inheritance & platform intersection:** child plugins inherit omitted
+  `author`, `license`, `homepage`, and `repository` from the marketplace. When
+  a child plugin sets its own `platforms:`, `fanout` builds it only for the
+  intersection with the marketplace's target platforms.
+- **Non-marketplace targets (`antigravity`, `gemini-cli`, `pi`):** warn on
+  stderr that no `marketplace.json` format exists and still build their plugin
+  directories under `plugins/<platform>/<plugin>/` (or `<out>/<platform>/<plugin>/`
+  in per-platform mode).
+- **Overrides & filtering:** use `fanout:<platform>:` blocks at the marketplace
+  root or on mapping entries in `plugins:` to merge client-specific JSON fields
+  (such as Codex's `policy.installation`), and `--plugin <name>` on `fanout
+  build` to build a subset of plugins.
+
 ## Configure your build
 
 `fanout.yaml` is optional. Flags override its values.
@@ -397,6 +524,8 @@ fanout build ./my-skills -p all -o packages      # choose output directory
 fanout build ./my-skills -p all --force          # replace existing output
 fanout build ./my-skills -p all --watch          # rebuild automatically on edits
 fanout build ./my-skills --skill explain-code   # include one skill
+fanout build ./my-marketplace --layout per-platform
+fanout build ./my-marketplace --plugin code-review
 fanout build ./my-skills --name team-skills --plugin-version 1.2.0
 fanout build ./my-skills --config ./other.yaml
 ```
