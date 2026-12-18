@@ -1,0 +1,4 @@
+# Inherits author, license, and repository from the root marketplace fanout.yaml.
+name: code-review
+version: 1.0.0
+description: Pull request review skill and dedicated reviewer subagent

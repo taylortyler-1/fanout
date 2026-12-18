@@ -1,0 +1,10 @@
+name: acme-per-platform
+description: Per-platform marketplace using glob discovery and child platform intersection
+author:
+  name: Platform Team
+  email: platform@example.com
+license: MIT
+platforms: [agent-plugin, claude-code, copilot, cursor]
+layout: per-platform
+plugins:
+  - ./plugins/*

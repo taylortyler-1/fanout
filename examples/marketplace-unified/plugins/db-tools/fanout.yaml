@@ -1,0 +1,6 @@
+name: db-tools
+version: 0.2.0
+description: Read-only SQL query skill and database MCP server
+author:
+  name: Data Platform Team
+  email: data@example.com
