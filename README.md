@@ -533,6 +533,21 @@ fanout build ./my-skills --config ./other.yaml
 Use `fanout build --help` for all options. For another agent client, see
 [custom platform templates](docs/custom-platforms.md).
 
+## Examples
+
+Working, ready-to-build configurations for every `fanout` mode live in
+[examples/](examples/):
+
+- [`examples/basic-plugin`](examples/basic-plugin/) — minimal skills-only plugin with `references/` files
+- [`examples/full-plugin`](examples/full-plugin/) — skills, subagents with `fanout:` overrides, remote & local stdio `mcp.json`, bundled `files:`, and custom `icon`
+- [`examples/mcp-only`](examples/mcp-only/) — MCP-only plugin with no skills or subagents
+- [`examples/marketplace-unified`](examples/marketplace-unified/) — unified multi-plugin marketplace with metadata inheritance, `category`, and `fanout:` overrides
+- [`examples/marketplace-per-platform`](examples/marketplace-per-platform/) — per-platform marketplace with `./plugins/*` glob discovery and child `platforms:` intersection
+- [`examples/custom-platform`](examples/custom-platform/) — custom `--platform-dir` template for both single-plugin and marketplace builds
+
+See [examples/README.md](examples/README.md) for commands to validate and build
+each example.
+
 ## Files and safety
 
 - Hidden directories, `node_modules`, and excluded directories are skipped when
