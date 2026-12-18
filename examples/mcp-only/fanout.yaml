@@ -1,0 +1,8 @@
+name: mcp-only
+version: 0.1.0
+description: MCP-only plugin bundling remote Streamable HTTP servers with no skills or subagents
+author:
+  name: Example Platform Team
+  email: platform@example.com
+license: MIT
+platforms: [agent-plugin, antigravity, claude-code, copilot, cursor, gemini-cli, pi]

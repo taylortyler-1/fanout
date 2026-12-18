@@ -1,0 +1,14 @@
+name: full-plugin
+version: 1.0.0
+description: Full-featured plugin combining skills, subagents, MCP servers, bundled files, and a custom icon
+author:
+  name: Example Engineering
+  email: eng@example.com
+  url: https://example.com
+homepage: https://example.com/plugins/full-plugin
+repository: https://github.com/example/full-plugin
+license: MIT
+keywords: [code-review, mcp, subagents]
+icon: ./icon.png
+files: [servers/echo.sh]
+platforms: [agent-plugin, antigravity, claude-code, copilot, cursor, gemini-cli, pi]

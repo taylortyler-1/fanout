@@ -1,0 +1,14 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+  "mcpServers": {
+    "docs": {
+      "type": "streamable-http",
+      "url": "https://docs.example.com/mcp"
+    },
+    "local-helper": {
+      "type": "stdio",
+      "command": "./servers/echo.sh",
+      "args": ["--root", "${PLUGIN_ROOT}"]
+    }
+  }
+}
