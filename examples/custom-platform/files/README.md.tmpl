@@ -1,0 +1,7 @@
+# {{ .Plugin.Name }}
+{{- with .Plugin.Description }}
+
+{{ . }}
+{{- end }}
+
+Built for `{{ .Platform.Name }}` with {{ len .Skills }} skill(s){{- if .HasAgents }} and {{ len .Agents }} agent(s){{- end }}.

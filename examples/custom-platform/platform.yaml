@@ -1,0 +1,6 @@
+name: example-client
+description: Example custom agent client supporting plugins and marketplaces
+skillsDir: skills
+agentsDir: agents
+mcpFormat: agent-plugin
+marketplaceManifest: .example-client/marketplace.json

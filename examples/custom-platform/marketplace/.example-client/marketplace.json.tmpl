@@ -1,0 +1,19 @@
+{
+  "name": {{ json .Marketplace.Name }},
+{{- with .Marketplace.Description }}
+  "description": {{ json . }},
+{{- end }}
+  "plugins": [
+{{- range $i, $p := .Plugins }}
+{{- if $i }},{{ end }}
+    {
+      "name": {{ json $p.Metadata.Name }},
+      "version": {{ json $p.Metadata.Version }},
+{{- with $p.Category }}
+      "category": {{ json . }},
+{{- end }}
+      "source": {{ json $p.SourcePath }}
+    }
+{{- end }}
+  ]
+}
