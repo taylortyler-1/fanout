@@ -140,10 +140,10 @@ func TestParseAndValidateErrors(t *testing.T) {
 			want:    "body (system prompt) is required",
 		},
 		{
-			name:    "reserved fanout.all",
+			name:    "override core field in fanout.all",
 			file:    "agents/rev.md",
-			content: "---\nname: rev\ndescription: Reviews code.\nfanout:\n  all:\n    model: inherit\n---\nBody.\n",
-			want:    "fanout.all is reserved",
+			content: "---\nname: rev\ndescription: Reviews code.\nfanout:\n  all:\n    description: other\n---\nBody.\n",
+			want:    `cannot override core field "description"`,
 		},
 	}
 
@@ -213,4 +213,96 @@ func TestValidateOverridesRules(t *testing.T) {
 			t.Fatalf("unexpected warnings: %v", warnings)
 		}
 	})
+
+	t.Run("ignored field inherited from fanout.all errors on claude-code", func(t *testing.T) {
+		repo := t.TempDir()
+		p := writeAgent(t, repo, "agents/rev.md", "---\nname: rev\ndescription: Reviews code.\nfanout:\n  all:\n    permissionMode: plan\n---\nBody.\n")
+		a, err := Parse(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = a.ValidateOverrides(known)
+		if err == nil || !strings.Contains(err.Error(), `fanout.all: field "permissionMode" is ignored by claude-code`) {
+			t.Fatalf("expected fanout.all ignored field error, got %v", err)
+		}
+	})
+}
+
+func TestFanoutAllMergeAndRender(t *testing.T) {
+	builtins, err := platform.Builtin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	known := make(map[string]*platform.Platform, len(builtins))
+	for _, p := range builtins {
+		known[p.Name] = p
+	}
+
+	repo := t.TempDir()
+	p := writeAgent(t, repo, "agents/code-reviewer.md", `---
+name: code-reviewer
+description: Reviews pull requests.
+fanout:
+  all:
+    model: inherit
+    temperature: 0.2
+  claude-code:
+    model: opus
+    tools: Read, Grep, Glob
+  cursor:
+    readonly: true
+---
+
+Be thorough.
+`)
+	a, err := Parse(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Validate(); err != nil {
+		t.Fatalf("Validate failed: %v", err)
+	}
+	warnings, err := a.ValidateOverrides(known)
+	if err != nil || len(warnings) != 0 {
+		t.Fatalf("ValidateOverrides = (%v, %v), want none", warnings, err)
+	}
+
+	// Platform override replaces matching key in place and appends new keys.
+	claudeOut, err := a.Render("claude-code")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantClaude := "---\nname: code-reviewer\ndescription: Reviews pull requests.\nmodel: opus\ntemperature: 0.2\ntools: Read, Grep, Glob\n---\n\nBe thorough.\n"
+	if string(claudeOut) != wantClaude {
+		t.Fatalf("claude-code render mismatch:\ngot:\n%s\nwant:\n%s", claudeOut, wantClaude)
+	}
+
+	// Platform with disjoint override keeps all fields first, then appends its own.
+	cursorOut, err := a.Render("cursor")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantCursor := "---\nname: code-reviewer\ndescription: Reviews pull requests.\nmodel: inherit\ntemperature: 0.2\nreadonly: true\n---\n\nBe thorough.\n"
+	if string(cursorOut) != wantCursor {
+		t.Fatalf("cursor render mismatch:\ngot:\n%s\nwant:\n%s", cursorOut, wantCursor)
+	}
+
+	// Platform with no specific override inherits fanout.all only.
+	agyOut, err := a.Render("antigravity")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantAgy := "---\nname: code-reviewer\ndescription: Reviews pull requests.\nmodel: inherit\ntemperature: 0.2\n---\n\nBe thorough.\n"
+	if string(agyOut) != wantAgy {
+		t.Fatalf("antigravity render mismatch:\ngot:\n%s\nwant:\n%s", agyOut, wantAgy)
+	}
+
+	// Second render still reflects unmodified source nodes.
+	agyOut2, err := a.Render("antigravity")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(agyOut2) != wantAgy {
+		t.Fatalf("antigravity second render mutated:\ngot:\n%s\nwant:\n%s", agyOut2, wantAgy)
+	}
 }

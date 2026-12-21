@@ -221,10 +221,6 @@ func (a *Agent) Validate() error {
 		errs = append(errs, errors.New("body (system prompt) is required"))
 	}
 	for _, plat := range a.overrideKeys {
-		if plat == "all" {
-			errs = append(errs, errors.New("fanout.all is reserved and not supported yet"))
-			continue
-		}
 		if !nameRE.MatchString(plat) {
 			errs = append(errs, fmt.Errorf("fanout.%s: platform name must be kebab-case", plat))
 		}
@@ -232,9 +228,10 @@ func (a *Agent) Validate() error {
 	return errors.Join(errs...)
 }
 
-// ValidateOverrides checks the agent's fanout: override keys and fields against
-// all known platforms (builtin plus any --platform-dir platforms).
-// Unknown platform keys produce warnings rather than errors.
+// ValidateOverrides checks the agent's fanout: override keys and merged fields
+// (fanout.all + fanout.<platform>) against all known platforms (builtin plus
+// any --platform-dir platforms). Unknown platform keys produce warnings rather
+// than errors.
 func (a *Agent) ValidateOverrides(known map[string]*platform.Platform) (warnings []string, err error) {
 	var errs []error
 	for _, plat := range a.overrideKeys {
@@ -248,25 +245,75 @@ func (a *Agent) ValidateOverrides(known map[string]*platform.Platform) (warnings
 		}
 		if p.AgentsDir == "" {
 			errs = append(errs, fmt.Errorf("fanout.%s: platform %s does not support plugin subagents", plat, plat))
+		}
+	}
+
+	knownNames := make([]string, 0, len(known))
+	for name := range known {
+		knownNames = append(knownNames, name)
+	}
+	slices.Sort(knownNames)
+	for _, plat := range knownNames {
+		p := known[plat]
+		if p.AgentsDir == "" || len(p.AgentsIgnoredFields) == 0 {
 			continue
 		}
-		if len(p.AgentsIgnoredFields) == 0 {
-			continue
-		}
-		node := a.overrides[plat]
-		for i := 0; i < len(node.Content); i += 2 {
-			field := node.Content[i].Value
+		merged, sources := a.mergeOverrides(plat)
+		for i := 0; i < len(merged); i += 2 {
+			field := merged[i].Value
 			if slices.Contains(p.AgentsIgnoredFields, field) {
-				errs = append(errs, fmt.Errorf("fanout.%s: field %q is ignored by %s for plugin subagents", plat, field, plat))
+				errs = append(errs, fmt.Errorf("fanout.%s: field %q is ignored by %s for plugin subagents", sources[field], field, plat))
 			}
 		}
 	}
 	return warnings, errors.Join(errs...)
 }
 
+// mergeOverrides merges fanout.all with fanout.<platformName> one level deep.
+// Keys from fanout.all keep their source order; matching platform keys replace
+// values in place, and new platform keys are appended in source order.
+func (a *Agent) mergeOverrides(platformName string) (content []*yaml.Node, sources map[string]string) {
+	allNode := a.overrides["all"]
+	platNode := a.overrides[platformName]
+	if allNode == nil && platNode == nil {
+		return nil, nil
+	}
+	size := 0
+	if allNode != nil {
+		size += len(allNode.Content)
+	}
+	if platNode != nil {
+		size += len(platNode.Content)
+	}
+	content = make([]*yaml.Node, 0, size)
+	sources = make(map[string]string, size/2)
+	positions := make(map[string]int, size/2)
+	if allNode != nil {
+		for i := 0; i < len(allNode.Content); i += 2 {
+			k, v := allNode.Content[i], allNode.Content[i+1]
+			positions[k.Value] = len(content)
+			sources[k.Value] = "all"
+			content = append(content, k, v)
+		}
+	}
+	if platNode != nil {
+		for i := 0; i < len(platNode.Content); i += 2 {
+			k, v := platNode.Content[i], platNode.Content[i+1]
+			sources[k.Value] = platformName
+			if pos, ok := positions[k.Value]; ok {
+				content[pos+1] = v
+			} else {
+				positions[k.Value] = len(content)
+				content = append(content, k, v)
+			}
+		}
+	}
+	return content, sources
+}
+
 // Render produces the final Markdown file for platformName, containing the
-// portable core frontmatter (name, description), that platform's override
-// fields in source order, and the body.
+// portable core frontmatter (name, description), merged fanout.all and
+// platform override fields in source order, and the body.
 func (a *Agent) Render(platformName string) ([]byte, error) {
 	mapping := &yaml.Node{
 		Kind: yaml.MappingNode,
@@ -278,8 +325,8 @@ func (a *Agent) Render(platformName string) ([]byte, error) {
 			{Kind: yaml.ScalarNode, Tag: "!!str", Value: a.Description},
 		},
 	}
-	if override, ok := a.overrides[platformName]; ok {
-		mapping.Content = append(mapping.Content, override.Content...)
+	if merged, _ := a.mergeOverrides(platformName); len(merged) > 0 {
+		mapping.Content = append(mapping.Content, merged...)
 	}
 
 	var front bytes.Buffer
