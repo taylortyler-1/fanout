@@ -528,6 +528,7 @@ fanout platforms                               # list builtin targets
 fanout build ./my-skills -p pi                  # Pi only
 fanout build ./my-skills -p all -o packages      # choose output directory
 fanout build ./my-skills -p all --force          # replace existing output
+fanout build ./my-skills -p all --zip            # also write <out>/<platform>.zip
 fanout build ./my-skills -p all --watch          # rebuild automatically on edits
 fanout build ./my-skills --skill explain-code   # include one skill
 fanout build ./my-marketplace --layout per-platform
