@@ -170,24 +170,30 @@ frontmatter fields under a `fanout:` platform override block:
 name: code-reviewer
 description: Reviews pull requests for correctness and edge cases.
 fanout:
+  all:
+    model: inherit
   claude-code:
     model: opus
     tools: Read, Grep, Glob
   cursor:
-    model: inherit
     readonly: true
-  antigravity:
-    model: pro
 ---
 
 You are a thorough code reviewer...
 ```
 
+- **Shared overrides (`fanout.all`):** Apply to every platform that supports
+  subagents, with per-platform keys replacing matching fields in place (one level
+  deep) and appending any additional keys. Ignored-field checks run on the
+  merged result, so setting a field ignored by a supporting client under
+  `fanout.all` fails validation. Note that values like `model` can differ per
+  client, so `all` works best for shared semantics (such as `model: inherit`) or
+  paired with per-platform overrides.
 - **Claude Code**, **Cursor**, **Antigravity**, **Gemini CLI**, and **VS Code /
   GitHub Copilot** receive subagent files (`agents/<name>.md`, or
   `com.github.copilot/agents/<name>.agent.md` for `copilot`) with the portable
-  core (`name`, `description`, body) plus only that platform's override fields
-  (the `fanout:` block is stripped). Known no-op fields (such as `hooks`,
+  core (`name`, `description`, body) plus the merged override fields (the
+  `fanout:` block is stripped). Known no-op fields (such as `hooks`,
   `mcpServers`, and `permissionMode` on `claude-code`) are rejected early.
 - **Codex (`agent-plugin`)** and **Pi** skip subagents with a warning on stderr
   (failing only if a target would receive no skills, MCP servers, or agents).
