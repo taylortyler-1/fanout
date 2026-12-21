@@ -23,6 +23,7 @@ type buildOptions struct {
 	outDir       string
 	force        bool
 	watch        bool
+	zip          bool
 	quietTry     bool
 	skills       []string
 	agents       []string
@@ -64,6 +65,7 @@ Use "all" as a platform to build every builtin platform, and
 	f.StringVarP(&o.outDir, "out", "o", "dist", "output directory; each platform is written to <out>/<platform>")
 	f.BoolVarP(&o.force, "force", "f", false, "replace existing platform output directories")
 	f.BoolVarP(&o.watch, "watch", "w", false, "rebuild automatically when files in the repo change")
+	f.BoolVarP(&o.zip, "zip", "z", false, "also write a <out>/<platform>.zip archive for each built platform (single-plugin mode only)")
 	f.StringSliceVarP(&o.skills, "skill", "s", nil, "only include these skills, repeatable (default from config, else all)")
 	f.StringSliceVarP(&o.agents, "agent", "a", nil, "only include these agents, repeatable (default from config, else all)")
 	f.StringSliceVar(&o.plugins, "plugin", nil, "only include these marketplace plugins, repeatable (marketplace mode only)")
@@ -94,6 +96,9 @@ func runBuildOnce(cmd *cobra.Command, repo string, o buildOptions) error {
 		return err
 	}
 	if cfg.IsMarketplace() {
+		if o.zip {
+			return errors.New("--zip is not supported in marketplace mode")
+		}
 		return runMarketplaceBuildOnce(cmd, repo, cfg, o)
 	}
 	if o.layout != "" {
@@ -176,6 +181,11 @@ func runBuildOnce(cmd *cobra.Command, repo string, o buildOptions) error {
 		if err := checkOutput(dst, repo, allSkills, files, icon, o.force); err != nil {
 			return err
 		}
+		if o.zip {
+			if err := checkZipOutput(dst+".zip", o.force); err != nil {
+				return err
+			}
+		}
 	}
 	for _, p := range platforms {
 		dst := filepath.Join(outDir, p.Name)
@@ -183,12 +193,20 @@ func runBuildOnce(cmd *cobra.Command, repo string, o buildOptions) error {
 		if err := buildPlatform(p, meta, skills, assets, dst); err != nil {
 			return err
 		}
+		outLabel := relPath(dst)
+		if o.zip {
+			dstZip := dst + ".zip"
+			if err := writeZipArchive(dst, dstZip); err != nil {
+				return err
+			}
+			outLabel += " (+ " + relPath(dstZip) + ")"
+		}
 		summary := fmt.Sprintf("%d skill(s)", len(skills))
 		if p.AgentsDir != "" && len(agents) > 0 {
 			summary += fmt.Sprintf(", %d agent(s)", len(agents))
 		}
 		if _, err := fmt.Fprintf(cmd.OutOrStdout(), "built %s %s@%s with %s -> %s\n",
-			p.Name, meta.Name, meta.Version, summary, relPath(dst)); err != nil {
+			p.Name, meta.Name, meta.Version, summary, outLabel); err != nil {
 			return err
 		}
 	}
