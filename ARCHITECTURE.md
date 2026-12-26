@@ -6,7 +6,7 @@
 
 At runtime, `fanout build` follows a deterministic, staged pipeline:
 
-1. **CLI dispatch (`cmd/fanout`, `internal/cli`)**: Parses subcommands (`init`, `build`, `validate`, `platforms`) and flags via Cobra, resolves target platforms (`--platform`, `--platform-dir`, or `fanout.yaml`), and handles optional `--watch` and `--zip` orchestration.
+1. **CLI dispatch (`cmd/fanout`, `internal/cli`)**: Parses subcommands (`init`, `add`, `build`, `validate`, `platforms`) and flags via Cobra, resolves target platforms (`--platform`, `--platform-dir`, or `fanout.yaml`), and handles optional `--watch` and `--zip` orchestration.
 2. **Config loading & validation (`internal/config`)**: Loads `fanout.yaml` with strict YAML decoding (`KnownFields(true)`), validates single-plugin vs. marketplace field exclusivity, and resolves exclude directories and marketplace `plugins:` entries.
 3. **Component discovery & validation (`internal/skill`, `internal/agent`, `internal/plugin`, `internal/fsutil`)**:
    - Walks the repo (following symlinks safely with cycle detection in `internal/fsutil`) to discover and validate `SKILL.md` directories.
@@ -22,7 +22,7 @@ At runtime, `fanout build` follows a deterministic, staged pipeline:
 | Package | Responsibility | Allowed Internal Imports | Forbidden Dependencies |
 | --- | --- | --- | --- |
 | `cmd/fanout` | Thin binary entrypoint (`main`) delegating to `cli.NewRootCmd()` | `internal/cli` | All other `internal/*`, `os/exec` |
-| `internal/cli` | Cobra subcommands (`init`, `build`, `validate`, `platforms`), `--watch`, `--zip`, marketplace orchestration, output formatting | `internal/agent`, `internal/config`, `internal/platform`, `internal/plugin`, `internal/skill` | `cmd/fanout` |
+| `internal/cli` | Cobra subcommands (`init`, `add`, `build`, `validate`, `platforms`), `--watch`, `--zip`, marketplace orchestration, output formatting | `internal/agent`, `internal/config`, `internal/platform`, `internal/plugin`, `internal/skill` | `cmd/fanout` |
 | `internal/config` | `fanout.yaml` schema, strict YAML decoding (`KnownFields`), single-plugin & marketplace validation | `internal/plugin` *(for `Metadata`)* | `internal/agent`, `internal/cli`, `internal/fsutil`, `internal/platform`, `internal/skill`, `cobra`, `os/exec` |
 | `internal/plugin` | Scaffold rendering, skill/file/icon copying, `mcp.json` conversion, marketplace catalog generation | `internal/agent`, `internal/fsutil`, `internal/platform`, `internal/skill` | `internal/cli`, `internal/config`, `cobra`, `yaml.v3`, `os/exec` |
 | `internal/agent` | Subagent discovery (`agents/*.md`), validation, `fanout.all` + platform override merging and rendering | `internal/platform` | `internal/cli`, `internal/config`, `internal/fsutil`, `internal/plugin`, `internal/skill`, `cobra`, `os/exec` |
@@ -65,6 +65,8 @@ flowchart TD
 | Command | Description | Key Flags |
 | --- | --- | --- |
 | `fanout init [dir]` | Scaffold `fanout.yaml` (and example skill for empty repos) without overwriting existing files | `--mcp`, `--marketplace` |
+| `fanout add skill <name> [repo]` | Scaffold `<repo>/<name>/SKILL.md` with valid frontmatter without overwriting existing files (refuses marketplace roots) | `--description` |
+| `fanout add agent <name> [repo]` | Scaffold `<repo>/agents/<name>.md` with valid frontmatter and commented `fanout:` override example without overwriting existing files (refuses marketplace roots) | `--description` |
 | `fanout build [repo]` | Validate and build platform plugins or marketplaces to `<out>` | `-c/--config`, `-p/--platform` (`all` or list), `--platform-dir`, `-o/--out` (`dist`), `-f/--force`, `-w/--watch`, `-z/--zip`, `-s/--skill`, `-a/--agent`, `--plugin`, `--layout` (`unified` \| `per-platform`), `--name`, `--plugin-version`, `--description` |
 | `fanout validate [repo]` | Validate `fanout.yaml`, skills, subagents, `mcp.json`, icons, and bundled files against selected targets | `-c/--config`, `-p/--platform`, `--platform-dir` |
 | `fanout platforms` | List builtin target platforms and descriptions | *(none)* |
@@ -101,6 +103,6 @@ Strict YAML decoding (`KnownFields(true)`) rejects unknown keys.
 ## Explicit Non-Goals
 
 - **No runtime execution of skills or MCP servers:** `fanout` is a static packager and validator; it does not execute MCP servers, invoke LLMs, or manage agent client installations.
-- **No silent overwrites:** `init` never overwrites existing files, and `build` refuses to replace non-empty output directories or existing `.zip` archives unless `--force` is passed.
+- **No silent overwrites:** `init` and `add` never overwrite existing files, and `build` refuses to replace non-empty output directories or existing `.zip` archives unless `--force` is passed.
 - **No heavy runtime dependencies:** `fanout` ships as a single static `CGO_ENABLED=0` binary with all builtin platform templates embedded and only two direct Go module dependencies (`cobra` and `yaml.v3`).
 - **No implicit symlinks in build artifacts:** Symlinks inside skills or bundled directories are followed and materialized as regular files (with cycle detection) so built plugins are self-contained.

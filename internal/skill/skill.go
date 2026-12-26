@@ -84,25 +84,45 @@ func splitFrontmatter(s string) (front, body string, err error) {
 	return "", "", errors.New("unterminated YAML frontmatter (missing closing ---)")
 }
 
+// ValidateName checks that name conforms to the Agent Skills naming rules
+// (non-empty kebab-case, at most 64 characters).
+func ValidateName(name string) error {
+	switch {
+	case name == "":
+		return errors.New("name is required")
+	case utf8.RuneCountInString(name) > maxNameLen:
+		return fmt.Errorf("name must be at most %d characters", maxNameLen)
+	case !nameRE.MatchString(name):
+		return fmt.Errorf("name %q must be lowercase letters, digits, and single hyphens, not starting or ending with a hyphen", name)
+	default:
+		return nil
+	}
+}
+
+// ValidateDescription checks that desc conforms to the Agent Skills
+// description rules (non-empty after trimming whitespace, at most 1024 characters).
+func ValidateDescription(desc string) error {
+	switch n := utf8.RuneCountInString(strings.TrimSpace(desc)); {
+	case n == 0:
+		return errors.New("description is required")
+	case n > maxDescriptionLen:
+		return fmt.Errorf("description must be at most %d characters (got %d)", maxDescriptionLen, n)
+	default:
+		return nil
+	}
+}
+
 // Validate checks the skill against the Agent Skills specification.
 func (s *Skill) Validate() error {
 	var errs []error
-	switch {
-	case s.Name == "":
-		errs = append(errs, errors.New("name is required"))
-	case utf8.RuneCountInString(s.Name) > maxNameLen:
-		errs = append(errs, fmt.Errorf("name must be at most %d characters", maxNameLen))
-	case !nameRE.MatchString(s.Name):
-		errs = append(errs, fmt.Errorf("name %q must be lowercase letters, digits, and single hyphens, not starting or ending with a hyphen", s.Name))
+	if err := ValidateName(s.Name); err != nil {
+		errs = append(errs, err)
 	}
 	if s.Name != "" && filepath.Base(s.Dir) != s.Name {
 		errs = append(errs, fmt.Errorf("name %q must match its directory name %q", s.Name, filepath.Base(s.Dir)))
 	}
-	switch n := utf8.RuneCountInString(strings.TrimSpace(s.Description)); {
-	case n == 0:
-		errs = append(errs, errors.New("description is required"))
-	case n > maxDescriptionLen:
-		errs = append(errs, fmt.Errorf("description must be at most %d characters (got %d)", maxDescriptionLen, n))
+	if err := ValidateDescription(s.Description); err != nil {
+		errs = append(errs, err)
 	}
 	if n := utf8.RuneCountInString(s.Compatibility); n > maxCompatibilityLen {
 		errs = append(errs, fmt.Errorf("compatibility must be at most %d characters (got %d)", maxCompatibilityLen, n))
