@@ -38,10 +38,12 @@ func newBuildCmd() *cobra.Command {
 	var o buildOptions
 	cmd := &cobra.Command{
 		Use:   "build [skills-repo]",
-		Short: "Build plugins from a skills repo",
-		Long: `Build discovers every SKILL.md under the skills repo (default: current
-directory), validates each skill, and writes one plugin per platform to
-<out>/<platform>. Supported platforms also package an optional root mcp.json.
+		Short: "Build plugins or marketplaces from a repository",
+		Long: `Build discovers SKILL.md directories, optional subagents (agents/*.md),
+and an optional root mcp.json under the repo (default: current directory),
+validates them, and writes one plugin per platform to <out>/<platform>.
+When fanout.yaml declares plugins:, build runs in marketplace mode instead
+(unified layout at <out> by default, or <out>/<platform> with --layout per-platform).
 
 Use "all" as a platform to build every builtin platform, and
 --platform-dir to build from a custom platform template directory.`,
@@ -62,8 +64,8 @@ Use "all" as a platform to build every builtin platform, and
 	f.StringVarP(&o.configPath, "config", "c", "", "config file (default <skills-repo>/fanout.yaml if present)")
 	f.StringSliceVarP(&o.platforms, "platform", "p", nil, `target platform, repeatable or comma-separated; "all" for every builtin (default from config, else claude-code)`)
 	f.StringSliceVar(&o.platformDirs, "platform-dir", nil, "custom platform definition directory, repeatable")
-	f.StringVarP(&o.outDir, "out", "o", "dist", "output directory; each platform is written to <out>/<platform>")
-	f.BoolVarP(&o.force, "force", "f", false, "replace existing platform output directories")
+	f.StringVarP(&o.outDir, "out", "o", "dist", "output directory (<out>/<platform> for single-plugin or per-platform marketplace builds; marketplace root for unified layout)")
+	f.BoolVarP(&o.force, "force", "f", false, "replace existing output directories and .zip archives")
 	f.BoolVarP(&o.watch, "watch", "w", false, "rebuild automatically when files in the repo change")
 	f.BoolVarP(&o.zip, "zip", "z", false, "also write a <out>/<platform>.zip archive for each built platform (single-plugin mode only)")
 	f.StringSliceVarP(&o.skills, "skill", "s", nil, "only include these skills, repeatable (default from config, else all)")
@@ -71,7 +73,7 @@ Use "all" as a platform to build every builtin platform, and
 	f.StringSliceVar(&o.plugins, "plugin", nil, "only include these marketplace plugins, repeatable (marketplace mode only)")
 	f.StringVar(&o.layout, "layout", "", `marketplace output layout: "unified" (default) or "per-platform" (marketplace mode only)`)
 	f.StringVar(&o.name, "name", "", "plugin or marketplace name (default from config, else the repo directory name)")
-	f.StringVar(&o.version, "plugin-version", "", "plugin version (default from config, else "+defaultVersion+")")
+	f.StringVar(&o.version, "plugin-version", "", "plugin version (single-plugin mode only; default from config, else "+defaultVersion+")")
 	f.StringVar(&o.description, "description", "", "plugin or marketplace description (default from config)")
 	return cmd
 }

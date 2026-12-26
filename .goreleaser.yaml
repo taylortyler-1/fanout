@@ -38,7 +38,7 @@ changelog:
 
 homebrew_casks:
   - name: fanout
-    description: Build Claude Code plugins and Pi packages from Agent Skills
+    description: Package Agent Skills, subagents, and MCP servers into agent plugins and marketplaces
     homepage: https://github.com/taylortyler-1/fanout
     license: MIT
     repository:

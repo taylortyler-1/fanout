@@ -87,7 +87,8 @@ fanout build my-skills
 ```
 
 `build` prints the command to try or install each output in its client. Pass
-`--watch` (`-w`) to rebuild automatically as you edit skills or `mcp.json`:
+`--watch` (`-w`) to rebuild automatically as you edit files in the repo (such
+as skills, agents, `mcp.json`, or `fanout.yaml`):
 
 ```sh
 fanout build my-skills --watch
@@ -264,7 +265,8 @@ fanout build ./my-skills -p all
 An MCP-only collection needs at least one server and must select only targets
 that support MCP. When a selected target does not package MCP servers (such as a
 custom platform without `mcpFormat`), `fanout` skips `mcp.json` for that target
-with a warning on stderr (and fails if the target would receive no skills).
+with a warning on stderr (and fails if the target would receive no skills,
+subagents, or MCP servers).
 If a stdio server references a local `./` command or `cwd`, or any
 `${PLUGIN_ROOT}/<path>` in `cwd`, `args`, or `env`, that path must exist in the
 output—either via `files` in `fanout.yaml` or inside a selected skill—otherwise
@@ -405,10 +407,17 @@ description: Internal skills, agents, and MCP tools
 author:
   name: Platform Team
   email: platform@acme.com
+  url: https://acme.com                 # optional
+homepage: https://acme.com/plugins      # optional
 repository: https://github.com/acme/ai-plugins
 license: MIT
 platforms: [agent-plugin, claude-code, copilot, cursor]
 # layout: unified                        # unified (default) or per-platform
+# exclude: [dist]                        # default: [dist]
+# fanout:                                # optional root manifest overrides
+#   claude-code:
+#     metadata:
+#       description: Internal Claude Code plugins
 plugins:
   - ./plugins/code-review
   - path: ./plugins/db-tools
@@ -514,6 +523,7 @@ keywords: [docs]
 icon: ./icon.png                   # optional square PNG (512-2048 px, <= 2 MB)
 platforms: [agent-plugin, antigravity, claude-code, copilot, cursor, gemini-cli, pi]   # default: [claude-code]
 skills: [explain-code]         # default: all discovered skills
+agents: [code-reviewer]        # default: all discovered agents
 exclude: [dist, examples]      # default: [dist]
 files: [servers/docs, bin/my-mcp]  # optional paths copied into every plugin root
 ```
@@ -584,6 +594,7 @@ each example.
 
 - **Architecture & Package Boundaries:** See [ARCHITECTURE.md](ARCHITECTURE.md) and [`curb.yaml`](curb.yaml).
 - **Contributor & Agent Workflow:** See [AGENTS.md](AGENTS.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
+- **Changelog:** See [CHANGELOG.md](CHANGELOG.md).
 - **Roadmap & Issue Tracking:** Planned work is tracked in [GitHub Milestones](https://github.com/taylortyler-1/fanout/milestones), [GitHub Issues](https://github.com/taylortyler-1/fanout/issues), and the [Fanout Roadmap](https://github.com/users/taylortyler-1/projects/3) project board.
 
 ### Local Verification

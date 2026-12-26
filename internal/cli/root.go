@@ -15,12 +15,13 @@ var version = "dev"
 func NewRootCmd() *cobra.Command {
 	root := &cobra.Command{
 		Use:   "fanout",
-		Short: "Package a repo of Agent Skills into platform-specific plugins",
-		Long: `fanout takes a repository of Agent Skills (https://agentskills.io) and
-packages them into plugins for specific agent platforms.
+		Short: "Package Agent Skills, subagents, and MCP servers into plugins and marketplaces",
+		Long: `fanout takes a repository of Agent Skills (https://agentskills.io), optional
+subagents (agents/*.md), and optional MCP servers (mcp.json) and packages
+them into platform-specific plugins, Pi packages, and multi-plugin marketplaces.
 
-Plugin metadata is read from an optional fanout.yaml in the repo root
-and can be overridden with flags.`,
+Metadata is read from an optional fanout.yaml in the repo root and can be
+overridden with flags.`,
 		Version:      version,
 		SilenceUsage: true,
 	}
