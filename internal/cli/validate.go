@@ -20,11 +20,12 @@ func newValidateCmd() *cobra.Command {
 	var o validateOptions
 	cmd := &cobra.Command{
 		Use:   "validate [skills-repo]",
-		Short: "Validate skills and mcp.json in a repo",
-		Long: `Validate checks every SKILL.md under the repo against the Agent Skills spec
-and validates an optional root mcp.json for compatibility with the selected
-targets (from --platform / --platform-dir, fanout.yaml, or claude-code by
-default).`,
+		Short: "Validate skills, subagents, mcp.json, and config in a repo",
+		Long: `Validate checks fanout.yaml, SKILL.md directories (against the Agent Skills
+spec), optional subagents (agents/*.md), an optional root mcp.json, optional
+icons, and bundled files for compatibility with the selected targets (from
+--platform / --platform-dir, fanout.yaml, or claude-code by default).
+When fanout.yaml declares plugins:, validate checks the full marketplace.`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			repo := "."

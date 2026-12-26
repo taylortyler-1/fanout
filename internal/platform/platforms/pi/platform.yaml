@@ -1,4 +1,4 @@
 name: pi
-description: Pi package with an explicit skills manifest
+description: Pi package with skills and optional MCP extension
 skillsDir: skills
 mcpFormat: pi

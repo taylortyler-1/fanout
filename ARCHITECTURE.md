@@ -90,8 +90,8 @@ Custom platforms follow the same directory layout via `--platform-dir` (document
 
 Strict YAML decoding (`KnownFields(true)`) rejects unknown keys.
 
-- **Single-plugin mode** (no `plugins:` key): supports `name`, `version`, `description`, `author`, `homepage`, `repository`, `license`, `keywords`, `icon`, `platforms`, `skills`, `agents`, `exclude`, and `files`.
-- **Marketplace mode** (`plugins:` key present): supports `name`, `displayName`, `description`, `author`, `homepage`, `repository`, `license`, `layout` (`unified` or `per-platform`), `platforms`, `exclude`, `fanout` (per-platform root overrides), and `plugins` (string paths/globs or objects with `path`, `category`, and `fanout`). Child plugins inherit omitted `author`, `license`, `homepage`, and `repository`.
+- **Single-plugin mode** (no `plugins:` key): supports `name`, `version`, `description`, `author` (`name`, `email`, `url`), `homepage`, `repository`, `license`, `keywords`, `icon`, `platforms`, `skills`, `agents`, `exclude`, and `files`.
+- **Marketplace mode** (`plugins:` key present): supports `name`, `displayName`, `description`, `author` (`name`, `email`, `url`), `homepage`, `repository`, `license`, `layout` (`unified` or `per-platform`), `platforms`, `exclude`, `fanout` (per-platform root overrides), and `plugins` (string paths/globs or objects with `path`, `category`, and `fanout`). Child plugins inherit omitted `author`, `license`, `homepage`, and `repository`. Single-plugin-only keys (`version`, `skills`, `agents`, `files`, `icon`, `keywords`) are rejected in marketplace mode; marketplace-only keys (`displayName`, `layout`, `fanout`) are rejected in single-plugin mode.
 
 ### Exit Codes & Streams
 
