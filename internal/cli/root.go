@@ -24,6 +24,6 @@ and can be overridden with flags.`,
 		Version:      version,
 		SilenceUsage: true,
 	}
-	root.AddCommand(newInitCmd(), newBuildCmd(), newValidateCmd(), newPlatformsCmd())
+	root.AddCommand(newInitCmd(), newAddCmd(), newBuildCmd(), newValidateCmd(), newPlatformsCmd())
 	return root
 }

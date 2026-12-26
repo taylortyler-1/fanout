@@ -72,7 +72,14 @@ fanout init my-skills
 
 This writes `fanout.yaml` (prefilled from your git identity and remote when
 available) and an example `explain-code` skill for empty repos. It never
-overwrites existing files. Edit them, then validate and build:
+overwrites existing files. Scaffold additional skills or subagents anytime:
+
+```sh
+fanout add skill review-pr my-skills
+fanout add agent code-reviewer my-skills
+```
+
+Edit them, then validate and build:
 
 ```sh
 fanout validate my-skills
@@ -161,9 +168,10 @@ if none are configured.
 ## Bundle subagents
 
 Place custom subagents in a root `agents/` directory as `agents/<name>.md`
-files. Each file needs `name` (kebab-case, matching the filename),
-`description`, and a Markdown system prompt body. Put client-specific
-frontmatter fields under a `fanout:` platform override block:
+files (or scaffold one with `fanout add agent <name> [repo]`). Each file needs
+`name` (kebab-case, matching the filename), `description`, and a Markdown
+system prompt body. Put client-specific frontmatter fields under a `fanout:`
+platform override block:
 
 ```markdown
 ---
@@ -525,6 +533,8 @@ missing-metadata warnings. Claude's directory also requires a license.
 
 ```sh
 fanout platforms                               # list builtin targets
+fanout add skill review-pr ./my-skills         # scaffold <repo>/<name>/SKILL.md
+fanout add agent code-reviewer ./my-skills --description "Review pull requests."
 fanout build ./my-skills -p pi                  # Pi only
 fanout build ./my-skills -p all -o packages      # choose output directory
 fanout build ./my-skills -p all --force          # replace existing output

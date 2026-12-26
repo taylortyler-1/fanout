@@ -22,7 +22,7 @@
 `fanout` enforces its own package boundaries via [`curb.yaml`](curb.yaml) (see [ARCHITECTURE.md](ARCHITECTURE.md) for the full dependency diagram and schema details):
 
 - **`cmd/fanout`** — Thin binary entrypoint (`main`) that only delegates to `internal/cli.NewRootCmd()`. Imports only `internal/cli` and `os`.
-- **`internal/cli`** — Cobra subcommands (`init`, `build`, `validate`, `platforms`), `--watch` loop, `--zip` archive packaging, marketplace orchestration, and terminal output formatting. Never imports `cmd/fanout`.
+- **`internal/cli`** — Cobra subcommands (`init`, `add`, `build`, `validate`, `platforms`), `--watch` loop, `--zip` archive packaging, marketplace orchestration, and terminal output formatting. Never imports `cmd/fanout`.
 - **`internal/config`** — `fanout.yaml` parsing (`gopkg.in/yaml.v3` with `KnownFields(true)`) and single-plugin vs. marketplace validation. Imports only approved stdlib packages, `gopkg.in/yaml.v3`, and `internal/plugin` (for `plugin.Metadata`); forbids `internal/cli`, discovery packages, `cobra`, and `os/exec`.
 - **`internal/plugin`** — Scaffold template rendering, skill/agent/file/icon copying, `mcp.json` conversion, and marketplace catalog generation. Orchestrates `internal/agent`, `internal/fsutil`, `internal/platform`, and `internal/skill`; forbids `internal/cli`, `internal/config`, `cobra`, `yaml.v3`, and `os/exec`.
 - **`internal/agent`** — Subagent (`agents/*.md`) discovery, validation, and `fanout.all` + platform override merging/rendering. May import `internal/platform`; forbids `internal/cli`, `internal/config`, `internal/fsutil`, `internal/plugin`, `internal/skill`, `cobra`, and `os/exec`.
@@ -33,7 +33,7 @@
 
 ## Non-Negotiable Invariants
 
-- **Output safety & no silent overwrites:** `fanout init` never overwrites existing files; `fanout build` refuses to overwrite non-empty output directories or existing `.zip` archives unless `--force` is passed. Staging and rendering must finish before replacing previous platform output.
+- **Output safety & no silent overwrites:** `fanout init` and `fanout add` never overwrite existing files; `fanout build` refuses to overwrite non-empty output directories or existing `.zip` archives unless `--force` is passed. Staging and rendering must finish before replacing previous platform output.
 - **Strict schema decoding:** `fanout.yaml` uses `yaml.Decoder.KnownFields(true)` and rejects unknown keys or invalid mixing of single-plugin and marketplace fields.
 - **Deterministic, self-contained artifacts:** Follow symlinks into regular files (rejecting cycles and broken links), preserve POSIX executable mode bits (`0755` for scripts and bundled stdio servers), and walk files in sorted lexical order for deterministic builds and `.zip` archives.
 - **Minimal static binary:** Keep `CGO_ENABLED=0` compatibility, embed all builtin platform templates in `internal/platform/platforms/`, and avoid unnecessary third-party dependencies beyond `cobra` and `yaml.v3`.

@@ -196,26 +196,46 @@ func parseFanoutOverrides(a *Agent, node *yaml.Node) error {
 	return nil
 }
 
+// ValidateName checks that name conforms to the subagent naming rules
+// (non-empty kebab-case, at most 64 characters).
+func ValidateName(name string) error {
+	switch {
+	case name == "":
+		return errors.New("name is required")
+	case utf8.RuneCountInString(name) > maxNameLen:
+		return fmt.Errorf("name must be at most %d characters", maxNameLen)
+	case !nameRE.MatchString(name):
+		return fmt.Errorf("name %q must be kebab-case (lowercase letters, digits, hyphens)", name)
+	default:
+		return nil
+	}
+}
+
+// ValidateDescription checks that desc conforms to the subagent description
+// rules (non-empty after trimming whitespace, at most 1024 characters).
+func ValidateDescription(desc string) error {
+	switch n := utf8.RuneCountInString(strings.TrimSpace(desc)); {
+	case n == 0:
+		return errors.New("description is required")
+	case n > maxDescriptionLen:
+		return fmt.Errorf("description must be at most %d characters (got %d)", maxDescriptionLen, n)
+	default:
+		return nil
+	}
+}
+
 // Validate checks the agent's portable core fields and fanout key syntax.
 func (a *Agent) Validate() error {
 	var errs []error
-	switch {
-	case a.Name == "":
-		errs = append(errs, errors.New("name is required"))
-	case utf8.RuneCountInString(a.Name) > maxNameLen:
-		errs = append(errs, fmt.Errorf("name must be at most %d characters", maxNameLen))
-	case !nameRE.MatchString(a.Name):
-		errs = append(errs, fmt.Errorf("name %q must be kebab-case (lowercase letters, digits, hyphens)", a.Name))
+	if err := ValidateName(a.Name); err != nil {
+		errs = append(errs, err)
 	}
 	stem := strings.TrimSuffix(filepath.Base(a.Path), ".md")
 	if a.Name != "" && stem != a.Name {
 		errs = append(errs, fmt.Errorf("name %q must match filename %q", a.Name, filepath.Base(a.Path)))
 	}
-	switch n := utf8.RuneCountInString(strings.TrimSpace(a.Description)); {
-	case n == 0:
-		errs = append(errs, errors.New("description is required"))
-	case n > maxDescriptionLen:
-		errs = append(errs, fmt.Errorf("description must be at most %d characters (got %d)", maxDescriptionLen, n))
+	if err := ValidateDescription(a.Description); err != nil {
+		errs = append(errs, err)
 	}
 	if strings.TrimSpace(a.Body) == "" {
 		errs = append(errs, errors.New("body (system prompt) is required"))
