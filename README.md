@@ -570,9 +570,23 @@ each example.
 - Rendering and copying complete before replacing each platform's previous
   output. A multi-platform build is not an all-or-nothing transaction.
 
-## Contributing
+## Development & Roadmap
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for development checks and release steps.
+- **Architecture & Package Boundaries:** See [ARCHITECTURE.md](ARCHITECTURE.md) and [`curb.yaml`](curb.yaml).
+- **Contributor & Agent Workflow:** See [AGENTS.md](AGENTS.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
+- **Roadmap & Issue Tracking:** Planned work is tracked in [GitHub Milestones](https://github.com/taylortyler-1/fanout/milestones), [GitHub Issues](https://github.com/taylortyler-1/fanout/issues), and the [Fanout Roadmap](https://github.com/users/taylortyler-1/projects/3) project board.
+
+### Local Verification
+
+Run the standardized `Makefile` targets (`make help` lists all targets):
+
+```sh
+# Fast local loop (curb boundary check, go vet, golangci-lint, fmt, go test -race)
+make check-fast
+
+# Full CI-equivalent suite (adds govulncheck)
+make check
+```
 
 ## License
 

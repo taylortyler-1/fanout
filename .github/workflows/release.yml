@@ -2,7 +2,8 @@ name: Release
 
 on:
   push:
-    tags: ["v[0-9]*"]
+    tags:
+      - "v[0-9]*"
 
 permissions:
   contents: read
@@ -17,15 +18,20 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v5
+      - name: Checkout repository
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-go@v6
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
           cache-dependency-path: go.sum
-      - uses: goreleaser/goreleaser-action@v7
+
+      - name: Run GoReleaser
+        uses: goreleaser/goreleaser-action@v7
         with:
           distribution: goreleaser
           version: "~> v2"

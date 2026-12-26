@@ -1,0 +1,152 @@
+version: 1
+layers:
+  - name: entrypoint
+    path: cmd/fanout
+    forbid_imports:
+      imports:
+        - internal/agent
+        - internal/config
+        - internal/fsutil
+        - internal/platform
+        - internal/plugin
+        - internal/skill
+        - os/exec
+      fix_hint: "Keep cmd/fanout as a thin entrypoint that only delegates to internal/cli."
+    allow_imports:
+      imports:
+        - github.com/taylortyler-1/fanout/internal/cli
+        - os
+      fix_hint: "cmd/fanout should only import internal/cli and os."
+
+  - name: fsutil
+    path: internal/fsutil
+    forbid_imports:
+      imports:
+        - internal/agent
+        - internal/cli
+        - internal/config
+        - internal/platform
+        - internal/plugin
+        - internal/skill
+        - github.com/spf13/cobra
+        - gopkg.in/yaml.v3
+        - os/exec
+      fix_hint: "internal/fsutil is a pure stdlib filesystem helper leaf package with no internal or third-party dependencies."
+    allow_imports:
+      imports:
+        - errors
+        - fmt
+        - io/fs
+        - os
+        - path/filepath
+      fix_hint: "Keep internal/fsutil minimal: only approved stdlib filesystem packages are allowed."
+    require_files:
+      files:
+        - "*_test.go"
+      fix_hint: "Every package under internal/fsutil must have unit tests (*_test.go)."
+
+  - name: platform
+    path: internal/platform
+    forbid_imports:
+      imports:
+        - internal/agent
+        - internal/cli
+        - internal/config
+        - internal/fsutil
+        - internal/plugin
+        - internal/skill
+        - github.com/spf13/cobra
+        - os/exec
+      fix_hint: "internal/platform is a leaf package defining builtin/custom platform descriptors and embedded templates; keep it independent of other internal packages, cobra, and os/exec."
+    require_files:
+      files:
+        - "*_test.go"
+      fix_hint: "Every package under internal/platform must have unit tests (*_test.go)."
+
+  - name: skill
+    path: internal/skill
+    forbid_imports:
+      imports:
+        - internal/agent
+        - internal/cli
+        - internal/config
+        - internal/platform
+        - internal/plugin
+        - github.com/spf13/cobra
+        - os/exec
+      fix_hint: "internal/skill should only discover, parse, and validate SKILL.md files (using internal/fsutil), staying independent of platform, plugin, config, agent, and CLI layers."
+    require_files:
+      files:
+        - "*_test.go"
+      fix_hint: "Every package under internal/skill must have unit tests (*_test.go)."
+
+  - name: agent
+    path: internal/agent
+    forbid_imports:
+      imports:
+        - internal/cli
+        - internal/config
+        - internal/fsutil
+        - internal/plugin
+        - internal/skill
+        - github.com/spf13/cobra
+        - os/exec
+      fix_hint: "internal/agent should only depend on internal/platform for subagent target capabilities and stay independent of plugin, skill, config, and CLI layers."
+    require_files:
+      files:
+        - "*_test.go"
+      fix_hint: "Every package under internal/agent must have unit tests (*_test.go)."
+
+  - name: plugin
+    path: internal/plugin
+    forbid_imports:
+      imports:
+        - internal/cli
+        - internal/config
+        - github.com/spf13/cobra
+        - gopkg.in/yaml.v3
+        - os/exec
+      fix_hint: "internal/plugin renders platform scaffolds, MCP configs, icons, bundled files, and marketplaces; keep YAML config loading in internal/config and CLI/exec logic in internal/cli."
+    require_files:
+      files:
+        - "*_test.go"
+      fix_hint: "Every package under internal/plugin must have unit tests (*_test.go)."
+
+  - name: config
+    path: internal/config
+    forbid_imports:
+      imports:
+        - internal/agent
+        - internal/cli
+        - internal/fsutil
+        - internal/platform
+        - internal/skill
+        - github.com/spf13/cobra
+        - os/exec
+      fix_hint: "internal/config should only parse and validate fanout.yaml (embedding plugin.Metadata) without depending on CLI, discovery, platform templates, or os/exec."
+    allow_imports:
+      imports:
+        - bytes
+        - errors
+        - fmt
+        - github.com/taylortyler-1/fanout/internal/plugin
+        - gopkg.in/yaml.v3
+        - io
+        - os
+        - path/filepath
+      fix_hint: "Keep internal/config minimal: only approved stdlib packages, gopkg.in/yaml.v3, and internal/plugin (for Metadata) are allowed."
+    require_files:
+      files:
+        - "*_test.go"
+      fix_hint: "Every package under internal/config must have unit tests (*_test.go)."
+
+  - name: cli
+    path: internal/cli
+    forbid_imports:
+      imports:
+        - cmd/fanout
+      fix_hint: "internal/cli must never import cmd/fanout."
+    require_files:
+      files:
+        - "*_test.go"
+      fix_hint: "Keep CLI subcommands covered by unit tests (*_test.go)."
