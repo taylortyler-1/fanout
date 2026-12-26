@@ -66,6 +66,7 @@ Templates receive:
 | `.Files` | Bundled file and directory paths from `fanout.yaml` `files` |
 | `.HasMCP` | Whether the build adds MCP assets for this platform |
 | `.MCPServers` | Inline JSON `mcpServers` map for platforms using inline MCP config (e.g. `gemini-cli`) |
+| `.InMarketplace` | Whether the plugin is being built as part of a multi-plugin marketplace |
 
 The `json` function serializes a value safely for JSON. `join` joins strings.
 For example:
