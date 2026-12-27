@@ -13,7 +13,8 @@ import (
 	"github.com/taylortyler-1/fanout/internal/platform"
 )
 
-// Protected override keys that cannot be overwritten via fanout.<platform>.
+// Protected override keys that cannot be overwritten via fanout.all or
+// fanout.<platform>.
 var (
 	MarketplaceProtectedRootKeys   = []string{"name", "plugins"}
 	MarketplaceProtectedPluginKeys = []string{"name", "source"}
@@ -53,7 +54,8 @@ type MarketplaceData struct {
 	Plugins     []MarketplacePlugin
 }
 
-// ValidateMarketplaceOverrides checks a fanout: override map for marketplace
+// ValidateMarketplaceOverrides checks a fanout: override map (supporting
+// shared fanout.all and per-platform fanout.<platform> blocks) for marketplace
 // root or plugin entries against known platforms and protected keys.
 func ValidateMarketplaceOverrides(fanout map[string]map[string]any, known map[string]*platform.Platform, protectedKeys []string, scope string) (warnings []string, err error) {
 	if len(fanout) == 0 {
@@ -66,18 +68,17 @@ func ValidateMarketplaceOverrides(fanout map[string]map[string]any, known map[st
 	slices.Sort(keys)
 
 	for _, k := range keys {
-		if k == "all" {
-			return warnings, fmt.Errorf("%s: fanout.all is not supported yet", scope)
-		}
-		if !nameRE.MatchString(k) {
-			return warnings, fmt.Errorf("%s: fanout platform key %q must be kebab-case", scope, k)
-		}
-		if p, ok := known[k]; ok {
-			if !p.SupportsMarketplace() {
-				return warnings, fmt.Errorf("%s: fanout.%s: platform %s does not support marketplace manifests", scope, k, k)
+		if k != "all" {
+			if !nameRE.MatchString(k) {
+				return warnings, fmt.Errorf("%s: fanout platform key %q must be kebab-case", scope, k)
 			}
-		} else {
-			warnings = append(warnings, fmt.Sprintf("%s: unknown platform %q in fanout overrides (ignoring)", scope, k))
+			if p, ok := known[k]; ok {
+				if !p.SupportsMarketplace() {
+					return warnings, fmt.Errorf("%s: fanout.%s: platform %s does not support marketplace manifests", scope, k, k)
+				}
+			} else {
+				warnings = append(warnings, fmt.Sprintf("%s: unknown platform %q in fanout overrides (ignoring)", scope, k))
+			}
 		}
 		ov := fanout[k]
 		for _, pk := range protectedKeys {
@@ -90,6 +91,32 @@ func ValidateMarketplaceOverrides(fanout map[string]map[string]any, known map[st
 		}
 	}
 	return warnings, nil
+}
+
+// MergeMarketplaceOverrides resolves the effective override map for
+// platformName by merging shared fanout.all keys first and then applying
+// fanout.<platformName> keys on top (recursively for nested objects, with
+// platform keys winning on collision). Returns nil if neither block is set.
+func MergeMarketplaceOverrides(fanout map[string]map[string]any, platformName string) map[string]any {
+	if len(fanout) == 0 {
+		return nil
+	}
+	allOv := fanout["all"]
+	var platOv map[string]any
+	if platformName != "all" {
+		platOv = fanout[platformName]
+	}
+	if len(allOv) == 0 && len(platOv) == 0 {
+		return nil
+	}
+	merged := make(map[string]any, len(allOv)+len(platOv))
+	if len(allOv) > 0 {
+		mergeJSONMaps(merged, allOv)
+	}
+	if len(platOv) > 0 {
+		mergeJSONMaps(merged, platOv)
+	}
+	return merged
 }
 
 func validateJSONValue(v any) error {
@@ -121,7 +148,7 @@ func validateJSONValue(v any) error {
 }
 
 // BuildMarketplaceManifest renders p.MarketplaceFiles into outDir and merges
-// any platform-specific root and plugin-entry overrides into p.MarketplaceManifest.
+// any resolved root and plugin-entry overrides into p.MarketplaceManifest.
 func BuildMarketplaceManifest(p *platform.Platform, meta MarketplaceMetadata, plugins []MarketplacePlugin, rootOverrides map[string]any, outDir string) error {
 	if err := meta.Validate(); err != nil {
 		return err

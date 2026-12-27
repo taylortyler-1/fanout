@@ -678,11 +678,12 @@ func buildUnifiedMarketplace(cmd *cobra.Command, pm *preparedMarketplace, byPlat
 				Metadata:   pl.meta,
 				Category:   pl.category,
 				SourcePath: "./plugins/" + p.Name + "/" + pl.meta.Name,
-				Overrides:  pl.fanout[p.Name],
+				Overrides:  plugin.MergeMarketplaceOverrides(pl.fanout, p.Name),
 			})
 		}
 		if p.SupportsMarketplace() {
-			if err := plugin.BuildMarketplaceManifest(p, pm.meta, mPlugins, pm.fanout[p.Name], stage); err != nil {
+			rootOverrides := plugin.MergeMarketplaceOverrides(pm.fanout, p.Name)
+			if err := plugin.BuildMarketplaceManifest(p, pm.meta, mPlugins, rootOverrides, stage); err != nil {
 				return fmt.Errorf("%s: %w", p.Name, err)
 			}
 		}
@@ -770,12 +771,13 @@ func buildOnePlatformMarketplace(p *platform.Platform, pm *preparedMarketplace, 
 			Metadata:   pl.meta,
 			Category:   pl.category,
 			SourcePath: sourcePath,
-			Overrides:  pl.fanout[p.Name],
+			Overrides:  plugin.MergeMarketplaceOverrides(pl.fanout, p.Name),
 		})
 	}
 
 	if p.SupportsMarketplace() {
-		if err := plugin.BuildMarketplaceManifest(p, pm.meta, mPlugins, pm.fanout[p.Name], stage); err != nil {
+		rootOverrides := plugin.MergeMarketplaceOverrides(pm.fanout, p.Name)
+		if err := plugin.BuildMarketplaceManifest(p, pm.meta, mPlugins, rootOverrides, stage); err != nil {
 			return fmt.Errorf("%s: %w", p.Name, err)
 		}
 	}

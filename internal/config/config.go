@@ -39,7 +39,7 @@ func ParseLayout(raw string) (Layout, error) {
 
 // PluginEntry references a local plugin directory inside a marketplace repo.
 // In YAML it may be written as a string path/glob or as a mapping with path,
-// optional category, and optional per-platform fanout overrides.
+// optional category, and optional shared (all) or per-platform fanout overrides.
 type PluginEntry struct {
 	Path     string                    `yaml:"path"`
 	Category string                    `yaml:"category"`
@@ -148,8 +148,8 @@ type Config struct {
 	// Layout selects unified (default) or per-platform marketplace output.
 	// Marketplace-only.
 	Layout Layout `yaml:"layout"`
-	// Fanout holds per-platform overrides merged into each platform's
-	// marketplace manifest. Marketplace-only.
+	// Fanout holds shared (all) and per-platform overrides merged into each
+	// platform's marketplace manifest. Marketplace-only.
 	Fanout map[string]map[string]any `yaml:"fanout"`
 	// Plugins lists local plugin directories (or globs) included in a
 	// marketplace. Non-nil switches fanout into marketplace mode.
@@ -202,6 +202,15 @@ func (c Config) Validate() error {
 		}
 		if len(c.Plugins) == 0 {
 			return errors.New("plugins must contain at least one plugin entry")
+		}
+		var nilKey string
+		for k, v := range c.Fanout {
+			if v == nil && (nilKey == "" || k < nilKey) {
+				nilKey = k
+			}
+		}
+		if nilKey != "" {
+			return fmt.Errorf("fanout.%s: override must be a mapping", nilKey)
 		}
 		return nil
 	}

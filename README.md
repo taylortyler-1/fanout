@@ -418,7 +418,10 @@ platforms: [agent-plugin, claude-code, copilot, cursor]
 # layout: unified                        # unified (default) or per-platform
 # exclude: [dist]                        # default: [dist]
 # fanout:                                # optional root manifest overrides
-#   claude-code:
+#   all:                                 # shared across marketplace targets
+#     metadata:
+#       version: 1.0.0
+#   claude-code:                         # platform-specific keys win on collision
 #     metadata:
 #       description: Internal Claude Code plugins
 plugins:
@@ -502,10 +505,15 @@ plugins:
   stderr that no `marketplace.json` format exists and still build their plugin
   directories under `plugins/<platform>/<plugin>/` (or `<out>/<platform>/<plugin>/`
   in per-platform mode).
-- **Overrides & filtering:** use `fanout:<platform>:` blocks at the marketplace
-  root or on mapping entries in `plugins:` to merge client-specific JSON fields
-  (such as Codex's `policy.installation`), and `--plugin <name>` on `fanout
-  build` to build a subset of plugins.
+- **Overrides & filtering:** use `fanout:` blocks at the marketplace root or on
+  mapping entries in `plugins:` to merge JSON fields into generated marketplace
+  manifests (`fanout.all` merges into every marketplace-capable target first,
+  and `fanout.<platform>` merges recursively on top with platform keys winning
+  on collision; protected keys `name`, `plugins`, and `source` cannot be
+  overridden). Because clients differ in manifest schemas (for example, Cursor
+  enforces strict fields on plugin entries), `fanout.all` works best for fields
+  shared across your target platforms or paired with per-platform overrides. Use
+  `--plugin <name>` on `fanout build` to build a subset of plugins.
 
 ## Configure your build
 
