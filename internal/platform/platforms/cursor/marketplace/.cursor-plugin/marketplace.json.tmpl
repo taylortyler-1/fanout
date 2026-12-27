@@ -19,10 +19,6 @@
 {{- with $p.Metadata.Description }}
       "description": {{ json . }},
 {{- end }}
-      "version": {{ json $p.Metadata.Version }},
-{{- with $p.Category }}
-      "category": {{ json . }},
-{{- end }}
       "source": {{ json $p.SourcePath }}
     }
 {{- end }}

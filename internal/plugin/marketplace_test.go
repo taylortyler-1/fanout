@@ -58,8 +58,11 @@ func TestBuildMarketplaceManifestAllBuiltinPlatforms(t *testing.T) {
 				t.Fatalf("plugins = %v, want 2 entries", doc["plugins"])
 			}
 			first := list[0].(map[string]any)
-			if first["name"] != "code-review" || first["category"] != "development" {
+			if first["name"] != "code-review" {
 				t.Errorf("first plugin = %+v", first)
+			}
+			if platName != "cursor" && first["category"] != "development" {
+				t.Errorf("first plugin category = %+v", first)
 			}
 			switch platName {
 			case "agent-plugin":
@@ -82,6 +85,13 @@ func TestBuildMarketplaceManifestAllBuiltinPlatforms(t *testing.T) {
 				}
 				if first["source"] != "./plugins/p/code-review" {
 					t.Errorf("cursor source = %v", first["source"])
+				}
+				// cursor/plugins schemas/marketplace.schema.json sets additionalProperties: false
+				// and permits only name, source, description, and minClientVersions.
+				for _, disallowed := range []string{"version", "category"} {
+					if _, exists := first[disallowed]; exists {
+						t.Errorf("cursor marketplace plugin entry must not include %q: %+v", disallowed, first)
+					}
 				}
 			case "claude-code", "copilot":
 				owner := doc["owner"].(map[string]any)
@@ -163,6 +173,31 @@ func TestBuildClaudeCodeSuppressesInnerMarketplaceInMarketplaceMode(t *testing.T
 	}
 	if _, err := os.Stat(filepath.Join(outInMarket, ".claude-plugin", "plugin.json")); err != nil {
 		t.Fatalf("expected plugin.json: %v", err)
+	}
+	inMarketREADME, err := os.ReadFile(filepath.Join(outInMarket, "README.md"))
+	if err != nil {
+		t.Fatalf("expected README.md: %v", err)
+	}
+	if strings.Contains(string(inMarketREADME), "single-plugin marketplace") || strings.Contains(string(inMarketREADME), "/plugin marketplace add") {
+		t.Errorf("marketplace child README should not advertise standalone marketplace install:\n%s", inMarketREADME)
+	}
+	if !strings.Contains(string(inMarketREADME), "/plugin install code-review --marketplace") {
+		t.Errorf("marketplace child README should show marketplace install command:\n%s", inMarketREADME)
+	}
+	if !strings.Contains(string(inMarketREADME), "claude --plugin-dir") {
+		t.Errorf("marketplace child README should mention --plugin-dir:\n%s", inMarketREADME)
+	}
+
+	outStandalone := t.TempDir()
+	if err := BuildWithAssets(p, meta, skills, Assets{InMarketplace: false}, outStandalone); err != nil {
+		t.Fatal(err)
+	}
+	standaloneREADME, err := os.ReadFile(filepath.Join(outStandalone, "README.md"))
+	if err != nil {
+		t.Fatalf("expected standalone README.md: %v", err)
+	}
+	if !strings.Contains(string(standaloneREADME), "single-plugin marketplace") || !strings.Contains(string(standaloneREADME), "/plugin marketplace add") {
+		t.Errorf("standalone README should advertise single-plugin marketplace install:\n%s", standaloneREADME)
 	}
 }
 

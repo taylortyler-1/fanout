@@ -146,3 +146,34 @@ func TestMCPLocalRefs(t *testing.T) {
 		t.Fatalf("LocalRefs():\ngot:  %+v\nwant: %+v", got, want)
 	}
 }
+
+func TestAntigravityMCPRelativeCommandUsesEnv(t *testing.T) {
+	dir := t.TempDir()
+	writeTestFile(t, filepath.Join(dir, MCPFileName), `{"mcpServers":{
+		"rel-no-args":{"command":"./servers/run.sh"},
+		"rel-with-args":{"command":"./servers/run.sh","args":["--root","${PLUGIN_ROOT}"],"cwd":"${PLUGIN_DATA}"},
+		"bare":{"command":"node","args":["${PLUGIN_ROOT}/index.js"]}
+	}}`, 0o644)
+	m, err := LoadMCP(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, err := m.FilesFor(platform.MCPAntigravity)
+	if err != nil || len(files) != 1 || files[0].name != "mcp_config.json" {
+		t.Fatalf("FilesFor(antigravity) = %v, %v", files, err)
+	}
+	got := string(files[0].data)
+	for _, want := range []string{
+		`"command": "env"`,
+		`"${PLUGIN_ROOT}/servers/run.sh"`,
+		`"command": "node"`,
+		`"cwd": "${PLUGIN_DATA}"`,
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("mcp_config.json missing %s:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, `"command": "${PLUGIN_ROOT}`) || strings.Contains(got, `"command": "${PLUGIN_DATA}`) {
+		t.Errorf("antigravity command must not reference ${PLUGIN_ROOT} or ${PLUGIN_DATA}:\n%s", got)
+	}
+}

@@ -5,6 +5,20 @@
 A [Claude Code](https://code.claude.com) plugin bundling {{ len .Skills }} agent skill{{ if ne (len .Skills) 1 }}s{{ end }}.
 
 ## Install
+{{- if .InMarketplace }}
+
+Install this plugin from its parent marketplace:
+
+```
+/plugin install {{ .Plugin.Name }} --marketplace <owner>/<repo>
+```
+
+Or try this directory directly for one session:
+
+```sh
+claude --plugin-dir /path/to/this-directory
+```
+{{- else }}
 
 This directory is also a single-plugin marketplace. From Claude Code:
 
@@ -12,6 +26,7 @@ This directory is also a single-plugin marketplace. From Claude Code:
 /plugin marketplace add <path-or-git-url-to-this-directory>
 /plugin install {{ .Plugin.Name }}@{{ .Plugin.Name }}
 ```
+{{- end }}
 {{- if not .IconPath }}
 
 ## Default icon

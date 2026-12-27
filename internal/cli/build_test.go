@@ -124,7 +124,7 @@ func TestBuildMCP(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertJSONEqual(t, "Antigravity MCP", b, `{"mcpServers":{
-		"local":{"command":"${PLUGIN_ROOT}/skills/hello/server","args":["${PLUGIN_ROOT}/cfg"],"env":{"CFG":"${PLUGIN_ROOT}/env"}},
+		"local":{"command":"env","args":["${PLUGIN_ROOT}/skills/hello/server","${PLUGIN_ROOT}/cfg"],"env":{"CFG":"${PLUGIN_ROOT}/env"}},
 		"remote":{"url":"https://example.com/mcp","headers":{"X-Example":"test"}}
 	}}`)
 
@@ -182,7 +182,7 @@ func TestBuildMCPPluginData(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertJSONEqual(t, "Antigravity PLUGIN_DATA", b, `{"mcpServers":{
-		"local":{"command":"${PLUGIN_ROOT}/skills/hello/server","args":["${PLUGIN_DATA}/db"],"env":{"CACHE":"${PLUGIN_DATA}/cache"}}
+		"local":{"command":"env","args":["${PLUGIN_ROOT}/skills/hello/server","${PLUGIN_DATA}/db"],"env":{"CACHE":"${PLUGIN_DATA}/cache"}}
 	}}`)
 	b, err = os.ReadFile(filepath.Join(out, "claude-code", ".mcp.json"))
 	if err != nil {

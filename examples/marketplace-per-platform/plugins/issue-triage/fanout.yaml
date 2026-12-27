@@ -1,5 +1,5 @@
 # Opts into claude-code only; fanout intersects this with the marketplace targets.
-name: claude-workflows
+name: issue-triage
 version: 0.1.0
-description: Workflow skills scoped to Claude Code
+description: Issue triage workflow skills scoped to Claude Code
 platforms: [claude-code]

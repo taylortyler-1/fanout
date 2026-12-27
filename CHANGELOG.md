@@ -5,9 +5,10 @@ All notable changes to `fanout` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.0.0] - Unreleased
+## [1.0.0] - 2026-12-26
 
 - Added `fanout add skill <name> [repo]` and `fanout add agent <name> [repo]` scaffolding commands with `--description`, frontmatter validation, YAML-safe encoding, no-overwrite safety, and marketplace-root refusal.
+- Fixed platform templates and manifest generation from v1.0.0 multi-client smoke testing: adapted Claude Code marketplace child `README.md` install instructions (exposing `InMarketplace` to templates), aligned Cursor `.cursor-plugin/marketplace.json` plugin entries with `marketplace.schema.json`, wrapped Antigravity plugin-relative `./` stdio MCP commands via `env` with `${PLUGIN_ROOT}/...` in `args`, renamed the reserved `claude-workflows` example plugin to `issue-triage`, and fixed a `--watch` rebuild fingerprint race.
 - Updated Homebrew cask metadata, `CONTRIBUTING.md` (covering all 7 platforms and `Makefile` verification targets), `README.md`, `ARCHITECTURE.md`, and CLI `--help` text.
 - Audited `fanout.yaml` single-plugin and marketplace keys against `internal/config/config.go` (`KnownFields`) and regenerated shell completions via `scripts/completions.sh`.
 
