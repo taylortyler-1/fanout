@@ -76,9 +76,10 @@ func watchBuild(cmd *cobra.Command, repo string, o buildOptions) error {
 			if err := runBuildOnce(cmd, repo, rebuildOpts); err != nil {
 				_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "build failed: %v\n", err)
 			}
-			// Re-fingerprint after rebuild so any ignored/output churn settles.
-			skipDirs = watchSkipDirs(absRepo, o.configPath, outDir)
-			last = watchFingerprint(absRepo, configAbs, skipDirs)
+			// Advance to the fingerprint that triggered this rebuild so edits
+			// made while building are picked up on the next tick instead of
+			// being swallowed.
+			last = cur
 		}
 	}
 }

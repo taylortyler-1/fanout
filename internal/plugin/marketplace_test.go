@@ -181,6 +181,9 @@ func TestBuildClaudeCodeSuppressesInnerMarketplaceInMarketplaceMode(t *testing.T
 	if strings.Contains(string(inMarketREADME), "single-plugin marketplace") || strings.Contains(string(inMarketREADME), "/plugin marketplace add") {
 		t.Errorf("marketplace child README should not advertise standalone marketplace install:\n%s", inMarketREADME)
 	}
+	if !strings.Contains(string(inMarketREADME), "/plugin install code-review --marketplace") {
+		t.Errorf("marketplace child README should show marketplace install command:\n%s", inMarketREADME)
+	}
 	if !strings.Contains(string(inMarketREADME), "claude --plugin-dir") {
 		t.Errorf("marketplace child README should mention --plugin-dir:\n%s", inMarketREADME)
 	}

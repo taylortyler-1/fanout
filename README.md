@@ -233,10 +233,13 @@ fanout build ./my-skills -p all
 - **Codex (`agent-plugin`)** keeps canonical Agent Plugins 1.0.0 `mcp.json`
   files unchanged, and normalizes standard `mcp.json` files by adding `$schema`
   and canonical `type` values.
-- **Antigravity** gets a root `mcp_config.json` without `type` fields. Fanout
-  anchors `./` commands and relative `cwd` paths to `${PLUGIN_ROOT}` and
-  preserves `${PLUGIN_ROOT}` and `${PLUGIN_DATA}` in arguments, environment
-  values, and `cwd`. Antigravity does not support legacy `sse`.
+- **Antigravity** gets a root `mcp_config.json` without `type` fields. Because
+  Antigravity expands `${PLUGIN_ROOT}` and `${PLUGIN_DATA}` in `args`, `env`,
+  and `cwd` (not `command`), fanout runs `./` commands via `env` with
+  `${PLUGIN_ROOT}/...` as the first argument, anchors relative `cwd` paths to
+  `${PLUGIN_ROOT}`, and preserves `${PLUGIN_ROOT}` and `${PLUGIN_DATA}` in
+  arguments, environment values, and `cwd`. Antigravity does not support legacy
+  `sse`.
 - **Claude Code** gets a root `.mcp.json`. Fanout maps `streamable-http` to
   `http`, keeps `sse` and `stdio`, and translates `${PLUGIN_ROOT}` and
   `${PLUGIN_DATA}` in stdio arguments and environment values to Claude's

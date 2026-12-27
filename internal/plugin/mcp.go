@@ -332,12 +332,17 @@ func (m *MCP) antigravityFiles() (MCPFiles, error) {
 				return nil, fmt.Errorf("%s: MCP server %q: cwd must stay inside the plugin root or data directory", MCPFileName, name)
 			}
 			cmd := s.Command
-			if strings.HasPrefix(cmd, "./") {
-				cmd = "${PLUGIN_ROOT}/" + strings.TrimPrefix(cmd, "./")
+			args := slices.Clone(s.Args)
+			if after, ok := strings.CutPrefix(cmd, "./"); ok {
+				// Antigravity expands ${PLUGIN_ROOT} in args, env, and cwd, but not in
+				// command. Invoke plugin-relative executables via env so the expanded
+				// path lives in args and continues to work with any configured cwd.
+				cmd = "env"
+				args = append([]string{"${PLUGIN_ROOT}/" + after}, args...)
 			}
 			servers[name] = antigravityMCPServer{
 				Command: cmd,
-				Args:    slices.Clone(s.Args),
+				Args:    args,
 				Env:     maps.Clone(s.Env),
 				Cwd:     anchorPluginCwd(s.Cwd, "${PLUGIN_ROOT}"),
 			}
