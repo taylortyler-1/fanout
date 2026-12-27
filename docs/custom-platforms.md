@@ -109,7 +109,8 @@ marketplaceManifest: .my-platform/marketplace.json
 | `.Platform` | The platform descriptor |
 | `.Plugins` | Slice of entries with `.Metadata`, `.Category`, and `.SourcePath` (`./plugins/<platform>/<name>` in unified mode, `./plugins/<name>` in per-platform mode, or `./` when `standaloneMarketplace` is true) |
 
-Any `fanout.<platform>` overrides from the marketplace `fanout.yaml` are
-recursively merged into the rendered `marketplaceManifest` JSON (at the root
-and into matching entries of the `"plugins"` array by `"name"`), while
-protecting `name`, `plugins`, and `source`.
+Any `fanout.all` and `fanout.<platform>` overrides from the marketplace
+`fanout.yaml` are recursively merged into the rendered `marketplaceManifest`
+JSON (`fanout.all` first, with `fanout.<platform>` winning on collision, at
+the root and into matching entries of the `"plugins"` array by `"name"`),
+while protecting `name`, `plugins`, and `source`.

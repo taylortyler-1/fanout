@@ -488,3 +488,158 @@ func TestMarketplaceBuildWatch(t *testing.T) {
 		t.Fatal("watch did not exit after cancel")
 	}
 }
+
+func TestMarketplaceFanoutAllOverrides(t *testing.T) {
+	repo := t.TempDir()
+	put(t, filepath.Join(repo, "fanout.yaml"), `name: acme-plugins
+description: Shared catalog
+author:
+  name: Platform Team
+platforms: [claude-code, copilot, agent-plugin, pi]
+fanout:
+  all:
+    metadata:
+      version: 1.0.0
+      team: platform
+  claude-code:
+    metadata:
+      version: 2.0.0
+plugins:
+  - path: ./plugins/code-review
+    fanout:
+      all:
+        tags: [review]
+  - path: ./plugins/db-tools
+    fanout:
+      all:
+        tags: [database]
+        policy:
+          installation: AVAILABLE
+          authentication: ON_USE
+      agent-plugin:
+        policy:
+          installation: INSTALLED_BY_DEFAULT
+`)
+	put(t, filepath.Join(repo, "plugins", "code-review", "fanout.yaml"), "name: code-review\nversion: 1.0.0\n")
+	put(t, filepath.Join(repo, "plugins", "code-review", "s1", "SKILL.md"), "---\nname: s1\ndescription: Skill one.\n---\nBody.\n")
+	put(t, filepath.Join(repo, "plugins", "db-tools", "fanout.yaml"), "name: db-tools\nversion: 0.2.0\n")
+	put(t, filepath.Join(repo, "plugins", "db-tools", "s2", "SKILL.md"), "---\nname: s2\ndescription: Skill two.\n---\nBody.\n")
+
+	// Validate must succeed without unknown-platform warnings for fanout.all.
+	_, stderr, err := executeSplit("validate", repo)
+	if err != nil {
+		t.Fatalf("validate failed: %v\nstderr:\n%s", err, stderr)
+	}
+	if strings.Contains(stderr, `unknown platform "all"`) {
+		t.Errorf("unexpected unknown platform warning for fanout.all:\n%s", stderr)
+	}
+
+	readJSON := func(t *testing.T, p string) map[string]any {
+		t.Helper()
+		b, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var doc map[string]any
+		if err := json.Unmarshal(b, &doc); err != nil {
+			t.Fatal(err)
+		}
+		return doc
+	}
+
+	verifyManifests := func(t *testing.T, claudePath, copilotPath, codexPath string) {
+		t.Helper()
+		claudeDoc := readJSON(t, claudePath)
+		claudeMD := claudeDoc["metadata"].(map[string]any)
+		if claudeMD["version"] != "2.0.0" || claudeMD["team"] != "platform" || claudeDoc["description"] != "Shared catalog" {
+			t.Errorf("claude-code doc = %+v", claudeDoc)
+		}
+		claudePlugs := claudeDoc["plugins"].([]any)
+		crTags := claudePlugs[0].(map[string]any)["tags"].([]any)
+		if len(crTags) != 1 || crTags[0] != "review" {
+			t.Errorf("claude-code code-review tags = %+v", crTags)
+		}
+		claudeDBPol := claudePlugs[1].(map[string]any)["policy"].(map[string]any)
+		if claudeDBPol["installation"] != "AVAILABLE" || claudeDBPol["authentication"] != "ON_USE" {
+			t.Errorf("claude-code db-tools policy = %+v", claudeDBPol)
+		}
+
+		copilotDoc := readJSON(t, copilotPath)
+		copilotMD := copilotDoc["metadata"].(map[string]any)
+		if copilotMD["version"] != "1.0.0" || copilotMD["team"] != "platform" {
+			t.Errorf("copilot metadata = %+v", copilotMD)
+		}
+
+		codexDoc := readJSON(t, codexPath)
+		codexMD := codexDoc["metadata"].(map[string]any)
+		if codexMD["version"] != "1.0.0" || codexMD["team"] != "platform" {
+			t.Errorf("agent-plugin metadata = %+v", codexMD)
+		}
+		codexPlugs := codexDoc["plugins"].([]any)
+		codexDBPol := codexPlugs[1].(map[string]any)["policy"].(map[string]any)
+		if codexDBPol["installation"] != "INSTALLED_BY_DEFAULT" || codexDBPol["authentication"] != "ON_USE" {
+			t.Errorf("agent-plugin db-tools policy = %+v", codexDBPol)
+		}
+	}
+
+	// Unified layout.
+	unifiedOut := filepath.Join(t.TempDir(), "dist-unified")
+	if _, stderr, err := executeSplit("build", repo, "-o", unifiedOut); err != nil {
+		t.Fatalf("unified build failed: %v\nstderr:\n%s", err, stderr)
+	}
+	verifyManifests(t,
+		filepath.Join(unifiedOut, ".claude-plugin", "marketplace.json"),
+		filepath.Join(unifiedOut, ".github", "plugin", "marketplace.json"),
+		filepath.Join(unifiedOut, ".agents", "plugins", "marketplace.json"),
+	)
+
+	// Per-platform layout.
+	perPlatOut := filepath.Join(t.TempDir(), "dist-per-platform")
+	if _, stderr, err := executeSplit("build", repo, "--layout", "per-platform", "-o", perPlatOut); err != nil {
+		t.Fatalf("per-platform build failed: %v\nstderr:\n%s", err, stderr)
+	}
+	verifyManifests(t,
+		filepath.Join(perPlatOut, "claude-code", ".claude-plugin", "marketplace.json"),
+		filepath.Join(perPlatOut, "copilot", ".github", "plugin", "marketplace.json"),
+		filepath.Join(perPlatOut, "agent-plugin", ".agents", "plugins", "marketplace.json"),
+	)
+
+	// Protected keys in fanout.all must fail validate for both root and plugin entries.
+	for _, tc := range []struct {
+		name    string
+		yaml    string
+		wantErr string
+	}{
+		{
+			name:    "root fanout.all protected name",
+			yaml:    "name: m\nfanout:\n  all:\n    name: bad\nplugins: [./plugins/code-review]\n",
+			wantErr: `fanout.all cannot override protected key "name"`,
+		},
+		{
+			name:    "root fanout.all protected plugins",
+			yaml:    "name: m\nfanout:\n  all:\n    plugins: []\nplugins: [./plugins/code-review]\n",
+			wantErr: `fanout.all cannot override protected key "plugins"`,
+		},
+		{
+			name:    "plugin fanout.all protected name",
+			yaml:    "name: m\nplugins:\n  - path: ./plugins/code-review\n    fanout:\n      all:\n        name: bad\n",
+			wantErr: `fanout.all cannot override protected key "name"`,
+		},
+		{
+			name:    "plugin fanout.all protected source",
+			yaml:    "name: m\nplugins:\n  - path: ./plugins/code-review\n    fanout:\n      all:\n        source: ./bad\n",
+			wantErr: `fanout.all cannot override protected key "source"`,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			badRepo := t.TempDir()
+			put(t, filepath.Join(badRepo, "fanout.yaml"), tc.yaml)
+			put(t, filepath.Join(badRepo, "plugins", "code-review", "fanout.yaml"), "name: code-review\nversion: 1.0.0\n")
+			put(t, filepath.Join(badRepo, "plugins", "code-review", "s1", "SKILL.md"), "---\nname: s1\ndescription: Skill.\n---\nBody.\n")
+			_, _, err := executeSplit("validate", badRepo)
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("expected error containing %q, got %v", tc.wantErr, err)
+			}
+		})
+	}
+}
